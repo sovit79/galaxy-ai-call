@@ -13,6 +13,11 @@
   body { margin: 0; padding: 16px 16px 28px; background: #0b0f14; color: #e7edf3;
          font-family: -apple-system, "Noto Sans KR", system-ui, sans-serif; }
   h1 { font-size: 20px; margin: 4px 0 2px; letter-spacing: -0.3px; }
+  .toprow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .srv { font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 999px;
+         background: #1b2430; color: #8b99a8; white-space: nowrap; }
+  .srv.on  { background: #10291f; color: #35e08a; }
+  .srv.off { background: #2b1418; color: #ff7c8b; }
   .sub { color: #7d8b9a; font-size: 12.5px; margin-bottom: 16px; }
   .card { background: #151b23; border: 1px solid #212a35; border-radius: 16px; padding: 14px; margin-bottom: 14px; }
   label { display: block; font-size: 12.5px; color: #93a2b2; margin: 0 0 6px 2px; }
@@ -60,7 +65,10 @@
 </style>
 </head>
 <body>
-<h1>Galaxy AI Call</h1>
+<div class="toprow">
+  <h1>Galaxy AI Call</h1>
+  <div id="srv" class="srv">● 확인 중</div>
+</div>
 <div class="sub">텍스트 통화를 누르면 AI로 바뀌는 마법 — 갤럭시<br>지시문을 적고 번호를 넣으면 AI가 직접 걸어서 대화합니다. (루트 불필요)</div>
 
 <div class="card">
@@ -111,7 +119,30 @@ const go = $("#go"), status = $("#status"), log = $("#log");
 
 document.querySelectorAll(".chip").forEach(c => c.onclick = () => { $("#goal").value = c.dataset.g; });
 
-let curId = null, from = 0, timer = null;
+let curId = null, from = 0, timer = null, hb = null;
+
+function setSrv(state) {                       // on / off / wait
+  const el = $("#srv");
+  el.className = "srv " + (state === "on" ? "on" : state === "off" ? "off" : "");
+  el.textContent = state === "on" ? "● 서버 연결됨" : state === "off" ? "● 서버 끊김" : "● 확인 중";
+}
+
+async function heartbeat() {
+  try {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 4000);
+    const r = await fetch("/api/state", { cache: "no-store", signal: ctl.signal });
+    clearTimeout(t);
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const d = await r.json();
+    setSrv("on"); showOffline(false);
+    if (d.running && !curId) { curId = d.id; from = 0; setRunning(true);
+      if (!timer) timer = setInterval(poll, 900); status.textContent = "통화 중 · " + d.number; }
+    if (!d.running && curId && !timer) { curId = null; setRunning(false); }
+  } catch (e) {
+    setSrv("off"); showOffline(true);
+  }
+}
 
 function render(line) {
   let cls = "sys";
@@ -182,6 +213,7 @@ async function enhance() {
     status.textContent = "지시문을 다듬었습니다. 필요하면 고쳐 쓰세요.";
     return d.goal;
   } catch (e) {
+    setSrv("off"); showOffline(true);
     status.textContent = "다듬기 실패: 서버 응답 없음";
     return null;
   } finally {
@@ -206,12 +238,19 @@ go.onclick = async () => {
     goal = better;
   }
   status.textContent = "통화 준비 중…";
-  const r = await fetch("/api/start", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ goal, number, max_turns: parseInt($("#turns").value) })
-  });
-  const d = await r.json();
-  if (!r.ok) { status.textContent = d.error || "시작 실패"; return; }
+  let r, d;
+  try {
+    r = await fetch("/api/start", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ goal, number, max_turns: parseInt($("#turns").value) })
+    });
+  } catch (e) {
+    setSrv("off"); showOffline(true);
+    status.textContent = "서버에 연결하지 못했습니다 — Termux를 열어 주세요";
+    return;
+  }
+  try { d = await r.json(); } catch (e) { d = {}; }
+  if (!r.ok) { status.textContent = (d && d.error) || ("시작 실패 (HTTP " + r.status + ")"); return; }
   curId = d.id; from = 0;
   log.textContent = "";
   setRunning(true);
@@ -246,6 +285,8 @@ async function loadHistory() {
   } catch (e) {
     showOffline(true);                        // 서버 없음 — 캐시된 셸이 이 화면을 띄운다
   }
+  heartbeat();
+  hb = setInterval(heartbeat, 3000);
 })();
 </script>
 </body>
