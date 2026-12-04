@@ -99,6 +99,38 @@ Turn loop details that matter: the caption grows word by word, so the agent wait
 settle before answering; each bubble is answered once (keyed by side + y position); replies are one
 or two short sentences, because they are spoken aloud.
 
+## Text Call greeting (「인사말」)
+
+Call settings → Text call → **Greeting** has three separate fields:
+
+1. when you answer a call as text call
+2. when you switch a voice call to text call ← **what this app uses when it dials**
+3. when you place a text call
+
+The greeting is read aloud to the other side, so keep it **short** — a long greeting just delays the
+conversation. Pinning “AI assistant” into the greeting means the call still identifies itself even if
+the LLM prompt drifts.
+
+```
+① 안녕하세요. KJ님의 AI 비서입니다.
+② 안녕하세요. KJ님을 대신하는 AI 비서입니다.
+③ 안녕하세요. KJ님의 AI 비서입니다.
+```
+
+Because the greeting already played, the system prompt tells the model not to introduce itself again
+in its first reply.
+
+## Troubleshooting
+
+| Symptom | Look at |
+|---|---|
+| App shows ● 서버 끊김 | `aicall-server status`, then open Termux (server auto-starts) |
+| App ● 서버 연결됨 but the call button does nothing | `~/.aicall/access.log` (is the PWA reaching the server?) and `~/.aicall/runs/*.log` |
+| Log says `[기기 명령 타임아웃]` / `[RISH-DEAD]` | Shizuku died or `rish` is stuck: `aicall --doctor`, restart Shizuku |
+| Call connects but never switches to text call | dialer role (`aicall --fix-dialer`), Text call toggle, `aicall --probe <num>` |
+
+Details and known traps: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+
 ## Setup details
 
 See [docs/SETUP.md](docs/SETUP.md) for Shizuku/rish, the uiautomator2 server, ADBKeyboard, the
