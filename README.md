@@ -34,6 +34,21 @@ icon: a prompt box, a number, one button.
 | Korean typing | ADBKeyboard APK (installer offers it) — `input text` silently drops Hangul |
 | Model | any OpenAI-compatible endpoint. Default: Alibaba Model Studio **Token Plan** |
 
+## How the server stays up
+
+The web app talks to a server inside Termux, so a button *inside the app* cannot start it (there is
+nothing to serve the page from). Three layers handle it instead:
+
+1. Opening Termux runs `aicall-server start` via `~/.bashrc` (added by the installer).
+2. A watchdog cron (`~/.hermes/scripts/aicall-watchdog.sh`, every 5 min) restarts it if it died,
+   and prints nothing while healthy.
+3. The PWA shell is cached, so opening it while the server is down shows a
+   “서버가 꺼져 있습니다 / server is off” card with **Termux 열기** and **다시 확인** buttons.
+
+```bash
+aicall-server start|stop|restart|status|log
+```
+
 ## Use
 
 App: prompt + number → *전화 걸기*. “AI로 다듬기” rewrites your rough prompt into a call brief

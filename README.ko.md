@@ -33,6 +33,21 @@ curl -fsSL https://raw.githubusercontent.com/sovit79/aicall-termux/main/install.
 | 한글 입력 | ADBKeyboard APK (설치 때 물어봄). `input text` 는 한글을 조용히 버립니다 |
 | 모델 | OpenAI 호환 아무거나. 기본값은 Alibaba Model Studio **Token Plan** |
 
+## 서버는 어떻게 켜지나
+
+앱(웹 페이지)은 Termux 안의 서버에 붙기 때문에, **서버가 꺼져 있으면 앱 안에서 켤 수는 없습니다**
+(페이지를 받아올 곳이 없음). 대신 세 겹으로 자동화해 뒀습니다.
+
+1. Termux를 열면 `~/.bashrc` 가 `aicall-server start` 를 실행 (설치 때 자동 추가)
+2. Hermes cron watch dog: 5분마다 확인해서 죽어 있으면 다시 켬
+   (`~/.hermes/scripts/aicall-watchdog.sh`, 살아 있으면 조용함)
+3. 앱에 캐시된 셸이 떠 있어서, 서버가 죽은 상태에서 열면 "서버가 꺼져 있습니다" 카드와
+   **Termux 열기** / **다시 확인** 버튼이 나옴
+
+```bash
+aicall-server start|stop|restart|status|log
+```
+
 ## 쓰는 법
 
 앱: 지시문 + 번호 → *전화 걸기*. "AI로 다듬기"를 누르면 거친 지시가 통화용 브리프

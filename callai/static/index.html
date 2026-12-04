@@ -236,6 +236,7 @@ async function loadHistory() {
 }
 
 (async function init() {
+  status.textContent = "서버 확인 중…";     // JS가 실제로 도는지 눈으로 확인하는 표식
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
   try {
     const s = await (await fetch("/api/state")).json();
