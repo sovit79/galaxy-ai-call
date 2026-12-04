@@ -38,6 +38,13 @@
               font-size: 17px; font-weight: 700; color: #04120c; background: #35e08a; }
   button.go.stop { background: #ff5b6e; color: #1a0207; }
   button.go:disabled { opacity: .55; }
+  .off { border-color: #4a2a33; background: #1c1318; }
+  .off b { display: block; margin-bottom: 6px; color: #ff9aa8; font-size: 15px; }
+  .off p { margin: 0 0 12px; font-size: 13px; color: #b58e97; line-height: 1.5; }
+  .go2 { display: block; text-align: center; text-decoration: none; padding: 13px; border-radius: 12px;
+         font-size: 15px; font-weight: 700; color: #04120c; background: #35e08a; border: 0; width: 100%;
+         margin-top: 8px; }
+  .go2.ghost { background: #1b2430; color: #b9c7d6; border: 1px solid #2a3646; }
   #status { margin-top: 10px; font-size: 13px; color: #8fa0b1; min-height: 18px; }
   #log { background: #0a1017; border: 1px solid #1d2733; border-radius: 12px; padding: 12px;
          font-family: ui-monospace, "Droid Sans Mono", monospace; font-size: 12.5px; line-height: 1.6;
@@ -118,6 +125,18 @@ function render(line) {
   log.scrollTop = log.scrollHeight;
 }
 
+function showOffline(on) {
+  $("#offline").hidden = !on;
+  $("#goal").disabled = on; $("#number").disabled = on; go.disabled = on;
+  if (on) status.textContent = "서버 꺼짐";
+}
+
+$("#retry").onclick = async () => {
+  status.textContent = "확인 중…";
+  try { await fetch("/api/state"); location.reload(); }
+  catch (e) { status.textContent = "아직 서버가 없습니다 — Termux를 열어 주세요"; }
+};
+
 function setRunning(on) {
   go.textContent = on ? "통화 중지" : "전화 걸기";
   go.classList.toggle("stop", on);
@@ -143,7 +162,7 @@ async function poll() {
       status.textContent = `통화 중 · ${s.number} · ${from}줄`;
     }
   } catch (e) {
-    status.textContent = "서버 응답 없음 (Termux에서 callai 서버가 떠 있는지 확인)";
+    clearInterval(timer); timer = null; setRunning(false); showOffline(true);
   }
 }
 
@@ -217,10 +236,15 @@ async function loadHistory() {
 }
 
 (async function init() {
-  const s = await (await fetch("/api/state")).json();
-  if (s.running) { curId = s.id; from = 0; setRunning(true); timer = setInterval(poll, 900); }
-  loadHistory();
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
+  try {
+    const s = await (await fetch("/api/state")).json();
+    showOffline(false);
+    if (s.running) { curId = s.id; from = 0; setRunning(true); timer = setInterval(poll, 900); }
+    loadHistory();
+  } catch (e) {
+    showOffline(true);                        // 서버 없음 — 캐시된 셸이 이 화면을 띄운다
+  }
 })();
 </script>
 </body>
