@@ -61,10 +61,33 @@ CFG = config()
 
 
 # ------------------------------------------------------------------ 장치 제어
+def _recover_rishd():
+    """rishd 데몬이 hung 되면(모든 명령 45초 타임아웃) 죽이고 소켓을 지워 다음 호출이 새로 뜨게 한다."""
+    try:
+        subprocess.run(["pkill", "-f", "[r]ishd.py"], timeout=10)
+    except Exception:
+        pass
+    sock = os.path.join(HOME, ".rishd.sock")
+    try:
+        os.unlink(sock)
+    except OSError:
+        pass
+
+
 def rish(cmd, timeout=45):
-    p = subprocess.run([os.path.join(HOME, "bin", "rishx"), cmd],
-                       capture_output=True, text=True, timeout=timeout)
-    return (p.stdout or "") + (p.stderr or "")
+    try:
+        p = subprocess.run([os.path.join(HOME, "bin", "rishx"), cmd],
+                           capture_output=True, text=True, timeout=timeout)
+        return (p.stdout or "") + (p.stderr or "")
+    except subprocess.TimeoutExpired:
+        print("   [rish 타임아웃] 데몬 재시작 후 1회 재시도", flush=True)
+        _recover_rishd()
+        try:
+            p = subprocess.run([os.path.join(HOME, "bin", "rishx"), cmd],
+                               capture_output=True, text=True, timeout=timeout)
+            return (p.stdout or "") + (p.stderr or "")
+        except subprocess.TimeoutExpired:
+            return "[RISH-DEAD] Shizuku 또는 Termux 세션을 확인하세요"
 
 
 def rpc(method, params=None, timeout=20):
@@ -444,6 +467,14 @@ def main():
 
     goal, num = ("", rest[0]) if len(rest) == 1 else (rest[0], rest[1])
 
+    if not CFG["api_key"]:
+        print("API 키가 없습니다: aicall --doctor 또는 " + CONF_PATH)
+        return 4
+    ok = rish("id")
+    if "uid=2000" not in ok:
+        print("Shizuku 셸이 없습니다 (rish 응답:", ok.strip()[:60] + ")")
+        print("Shizuku 앱 → '셸에서 Shizuku 사용' 확인 후 다시 실행")
+        return 5
     wake()
     print(f"[1/4] 발신 {num}")
     num, out = dial(num)
