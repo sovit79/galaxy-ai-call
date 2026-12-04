@@ -1,0 +1,98 @@
+# aicall for Termux — AI phone calls, no root
+
+**Tap “Text Call” and the call becomes an AI — Galaxy.**
+
+Type an instruction, give a number, and your Galaxy dials it. When the call connects, the phone
+switches itself into Samsung **Text Call** (Bixby Text Call): the other side hears a voice, what they
+say appears on screen as text, and an LLM answers turn by turn. No root, no VoIP, no Twilio — your
+own SIM and your own number.
+
+[한국어](README.ko.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md)
+
+## Install (one line)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sovit79/aicall-termux/main/install.sh | bash
+```
+
+The script installs to `~/.local/share/aicall`, links `aicall` / `aicall-server` into `$PREFIX/bin`,
+asks for one API key, and optionally installs the two APKs it needs (uiautomator2 server,
+ADBKeyboard) and switches the default dialer to Samsung.
+
+Then open **http://127.0.0.1:8765** in Chrome → ⋮ → *Add to Home screen*. You get an “AI 전화” app
+icon: a prompt box, a number, one button.
+
+## What you need
+
+| | |
+|---|---|
+| Phone | Samsung Galaxy with **Text Call** (One UI 5.1+, Korean/English etc.) |
+| | `통화 설정 → 텍스트 통화 → 사용 중` must be ON |
+| Termux | any recent Play/F-Droid build, `python3`, `curl` |
+| Shizuku | to run shell commands without root (`rish`). Used to dial and to tap |
+| Screen reading | uiautomator2 server APK (installer offers it); slower fallback without it |
+| Korean typing | ADBKeyboard APK (installer offers it) — `input text` silently drops Hangul |
+| Model | any OpenAI-compatible endpoint. Default: Alibaba Model Studio **Token Plan** |
+
+## Use
+
+App: prompt + number → *전화 걸기*. “AI로 다듬기” rewrites your rough prompt into a call brief
+(goal / what to ask / what may be confirmed / when to hang up) before dialing.
+
+CLI:
+
+```bash
+aicall "안부를 물어보고 짧게 마무리해" 01012345678
+aicall --probe 01012345678      # dial + switch to Text Call, then hang up (no talking)
+aicall --doctor                 # environment check
+aicall --dump                   # dump current screen nodes
+aicall --max-turns 6 --model qwen3.8-flash "…" 010…
+```
+
+Config lives in `~/.config/aicall/config.json` (`600`):
+
+```json
+{ "api_key": "sk-…", "base_url": "https://…/compatible-mode/v1", "model": "qwen3.8-flash" }
+```
+
+Env overrides: `AICALL_API_KEY`, `AICALL_BASE_URL`, `AICALL_MODEL`, `AICALL_U2_URL`, `AICALL_PORT`.
+
+## How it works
+
+```
+instruction + number
+   │
+   ├─ Shizuku shell  am start -a CALL -d tel:…        (CALL_PHONE comes from the shell UID)
+   ├─ in-call screen  ★ 통화 어시스트 → 텍스트 통화     (Samsung Text Call takes over the media path)
+   │      caller speech ─► remote_message (text on screen)
+   │      our reply     ─► local_message  ─► Samsung TTS ─► caller hears a voice
+   └─ LLM (OpenAI-compatible) reads the transcript, writes the next line
+```
+
+Turn loop details that matter: the caption grows word by word, so the agent waits ~1.5 s for it to
+settle before answering; each bubble is answered once (keyed by side + y position); replies are one
+or two short sentences, because they are spoken aloud.
+
+## Setup details
+
+See [docs/SETUP.md](docs/SETUP.md) for Shizuku/rish, the uiautomator2 server, ADBKeyboard, the
+dialer role change, and the Text Call toggle. Known limits: [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
+
+## Limitations (read this)
+
+- **The voice is Samsung's TTS, not the model's.** Without root an app cannot touch the call audio
+  stream, so the LLM writes text and Samsung speaks it. A Qwen/ElevenLabs voice inside a real call
+  needs an Android 14 CallCompanion APK — not what this repo does.
+- The caller hears the Text Call announcement first (“안녕하세요. 텍스트 통화를 통해…”).
+- Phone-side UI automation: screen must be on, latency ~2–4 s per turn.
+- Don’t use it for spam, telemarketing or impersonation. It answers as an AI assistant when asked.
+
+## Uninstall
+
+```bash
+bash uninstall.sh          # or: curl -fsSL …/uninstall.sh | bash
+```
+
+## License
+
+MIT — see [LICENSE](LICENSE).

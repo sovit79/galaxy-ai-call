@@ -1,0 +1,546 @@
+#!/usr/bin/env python3
+"""aicall — 루트 없이 AI가 실제 전화를 걸고 통화한다 (Samsung Text Call 경로).
+
+동작:
+  Shizuku(shell UID) 로 발신 → 삼성 통화 인콜 화면의 '통화 어시스트' → '텍스트 통화' 전환
+  → 상대 음성은 화면에 자막(remote_message), 우리 답변은 local_message 로 상대에게 TTS 송출
+  → 대화 두뇌는 OpenAI 호환 API (기본: Alibaba Model Studio Token Plan)
+
+사용:
+  aicall "내일 저녁 7시 4명 예약해줘. 7시 반도 괜찮다고 해" 0212345678
+  aicall --doctor                # 환경 점검
+  aicall --dump                  # 지금 화면 노드 덤프
+  aicall --probe 0212345678      # 통화 붙여서 텍스트통화 화면만 확인
+옵션: --max-turns N(기본 10)  --model M  --keep(끝나도 끊지 않음)  --no-enhance
+"""
+import base64
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.request
+import xml.etree.ElementTree as ET
+
+HOME = os.path.expanduser("~")
+CONF_PATH = os.path.join(HOME, ".config", "aicall", "config.json")
+LOG_DIR = os.path.join(HOME, ".aicall")
+
+DEFAULT_BASE = "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1"
+DEFAULT_MODEL = "qwen3.8-flash"
+
+# 텍스트통화 화면에서 우리가 쓰는 노드들 (shell 덤프 폴백에서도 이 rid 만 긁는다)
+WANT_IDS = ("local_message", "remote_message", "text_call_message_edit_text",
+            "text_call_submit_button", "btc_card_end_call_button", "text_call_main")
+
+
+# ------------------------------------------------------------------ 설정
+def config():
+    c = {"base_url": DEFAULT_BASE, "model": DEFAULT_MODEL, "api_key": "",
+         "u2_url": "http://127.0.0.1:9008/jsonrpc/0"}
+    if os.path.exists(CONF_PATH):
+        try:
+            c.update(json.load(open(CONF_PATH)))
+        except Exception:
+            pass
+    for k, env in (("api_key", "AICALL_API_KEY"), ("base_url", "AICALL_BASE_URL"),
+                   ("model", "AICALL_MODEL"), ("u2_url", "AICALL_U2_URL")):
+        if os.environ.get(env):
+            c[k] = os.environ[env]
+    if not c["api_key"]:                       # 이 폰의 기존 Claude Code 설정을 마지막 폴백으로
+        legacy = os.path.join(HOME, ".claude", "settings.json")
+        try:
+            c["api_key"] = json.load(open(legacy))["env"]["ANTHROPIC_AUTH_TOKEN"]
+        except Exception:
+            pass
+    return c
+
+
+CFG = config()
+
+
+# ------------------------------------------------------------------ 장치 제어
+def rish(cmd, timeout=45):
+    p = subprocess.run([os.path.join(HOME, "bin", "rishx"), cmd],
+                       capture_output=True, text=True, timeout=timeout)
+    return (p.stdout or "") + (p.stderr or "")
+
+
+def rpc(method, params=None, timeout=20):
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method,
+                       "params": params or []}).encode()
+    req = urllib.request.Request(CFG["u2_url"], data=body,
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8", "replace"))
+
+
+U2_OK = None
+SCREEN = None
+
+
+def u2_available():
+    global U2_OK
+    if U2_OK is None:
+        try:
+            base = CFG["u2_url"].rsplit("/jsonrpc", 1)[0]
+            urllib.request.urlopen(base + "/ping", timeout=3).read()
+            U2_OK = True
+        except Exception:
+            U2_OK = False
+    return U2_OK
+
+
+def screen_size():
+    global SCREEN
+    if SCREEN:
+        return SCREEN
+    m = re.search(r"(?:Override|Physical) size:\s*(\d+)x(\d+)", rish("wm size"))
+    if not m:
+        m = re.search(r"Physical size:\s*(\d+)x(\d+)", rish("wm size"))
+    SCREEN = (int(m.group(1)), int(m.group(2))) if m else (1080, 2520)
+    return SCREEN
+
+
+def _mk(text, rid, x1, y1, x2, y2, cls="", clickable=False, desc=""):
+    return {"text": (text or "").strip(), "desc": desc, "cls": cls,
+            "rid": rid or "", "clickable": clickable,
+            "x1": x1, "y1": y1, "x2": x2, "y2": y2,
+            "x": (x1 + x2) // 2, "y": (y1 + y2) // 2,
+            "editable": "EditText" in cls}
+
+
+def screen_u2():
+    root = ET.fromstring(rpc("dumpWindowHierarchy", [False, 50])["result"])
+    out = []
+    for n in root.iter("node"):
+        m = re.findall(r"-?\d+", n.get("bounds") or "")
+        if len(m) != 4:
+            continue
+        out.append(_mk(n.get("text"), n.get("resource-id"), *map(int, m),
+                       cls=n.get("class") or "", clickable=n.get("clickable") == "true",
+                       desc=n.get("content-desc") or ""))
+    return out
+
+
+def screen_shell():
+    """u2 서버가 없을 때: shell uiautomator dump + 기기 쪽 grep 으로 필요한 노드만 가져온다."""
+    pat = "|".join(WANT_IDS)
+    cmd = ("uiautomator dump /data/local/tmp/aicall.xml >/dev/null 2>&1; "
+           "tr '>' '\\n' < /data/local/tmp/aicall.xml | grep -E 'incallui:id/(%s)\"'" % pat)
+    raw = rish(cmd, timeout=60)
+    out = []
+    for line in raw.splitlines():
+        if "<node" not in line:
+            continue
+        t = re.search(r'\btext="([^"]*)"', line)
+        rid = re.search(r'resource-id="([^"]*)"', line)
+        cls = re.search(r'class="([^"]*)"', line)
+        b = re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"', line)
+        if not b:
+            continue
+        out.append(_mk(t.group(1) if t else "", rid.group(1) if rid else "",
+                       *map(int, b.groups()), cls=cls.group(1) if cls else ""))
+    return out
+
+
+def screen():
+    if u2_available():
+        try:
+            return screen_u2()
+        except Exception:
+            pass
+    return screen_shell()
+
+
+def by_rid(ns, *names):
+    for n in ns:
+        if n["rid"].split("/")[-1] in names:
+            return n
+    return None
+
+
+def label(n):
+    return n["text"] or n["desc"]
+
+
+def find(ns, *needles, clickable=None):
+    for n in ns:
+        lb = label(n)
+        if not lb or (needles and not any(s in lb for s in needles)):
+            continue
+        if clickable is not None and n["clickable"] != clickable:
+            continue
+        return n
+    return None
+
+
+def tap(n):
+    if not n:
+        return False
+    rish(f"input tap {n['x']} {n['y']}")
+    return True
+
+
+def tap_xy(x, y):
+    rish(f"input tap {int(x)} {int(y)}")
+
+
+def save_dump(tag):
+    os.makedirs(LOG_DIR, exist_ok=True)
+    path = os.path.join(LOG_DIR, time.strftime("%m%d-%H%M%S") + f"-{tag}.xml")
+    try:
+        with open(path, "w") as f:
+            if u2_available():
+                f.write(rpc("dumpWindowHierarchy", [False, 50])["result"])
+            else:
+                f.write(rish("cat /data/local/tmp/aicall.xml"))
+    except Exception as e:
+        path += f" (dump 실패: {e})"
+    return path
+
+
+def call_state():
+    m = re.search(r"mCallState=(\d)", rish("dumpsys telephony.registry | grep -m1 mCallState"))
+    return int(m.group(1)) if m else -1
+
+
+def focus():
+    o = rish("dumpsys window | grep -E 'mCurrentFocus'")
+    ms = re.findall(r"mCurrentFocus=Window\{[^}]*?([A-Za-z0-9_.]+/[A-Za-z0-9_.$]+)\}", o)
+    return ms[-1] if ms else ""
+
+
+def wake():
+    rish("input keyevent 224")
+
+
+ADB_IME = "com.android.adbkeyboard/.AdbIME"
+IME_BACKUP = os.path.join(HOME, ".config", "aicall", "ime_backup")
+
+
+def current_ime():
+    out = rish("settings get secure default_input_method").strip().splitlines()
+    return out[-1].strip() if out else ""
+
+
+def ime(on):
+    """한국어 입력을 위해 ADBKeyboard 로 잠깐 갈아탄다. 끝나면 원래 키보드로 되돌린다."""
+    if on:
+        cur = current_ime()
+        if cur and cur not in ("null", ADB_IME):
+            try:
+                os.makedirs(os.path.dirname(IME_BACKUP), exist_ok=True)
+                open(IME_BACKUP, "w").write(cur)
+            except Exception:
+                pass
+        rish(f"ime enable {ADB_IME}; ime set {ADB_IME}")
+        time.sleep(0.4)
+    else:
+        prev = ""
+        try:
+            prev = open(IME_BACKUP).read().strip()
+        except Exception:
+            pass
+        if prev:
+            rish(f"ime set {prev}")
+            time.sleep(0.3)
+
+
+def type_text(s):
+    b = base64.b64encode(s.encode()).decode()
+    return rish(f"am broadcast -a ADB_INPUT_B64 --es msg {b}")
+
+
+# ------------------------------------------------------------------ 통화 흐름
+def dial(num):
+    num = re.sub(r"[^0-9+]", "", num)
+    return num, rish(f"am start -a android.intent.action.CALL -d tel:{num}")
+
+
+def wait_call(timeout=30):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        if call_state() == 2 or "incallui" in focus():
+            return True
+        time.sleep(0.8)
+    return False
+
+
+def in_text_call(ns=None):
+    ns = ns or screen()
+    return bool(by_rid(ns, "text_call_message_edit_text", "text_call_main"))
+
+
+def to_text_call(timeout=25):
+    """인콜 화면 → 통화 어시스트(★) → '텍스트 통화'. 좌표는 화면 크기에 맞춰 계산한다."""
+    wake()
+    if in_text_call():
+        return True
+    w, h = screen_size()
+    star = (int(w * 0.75), int(h * 0.54))
+    pill = (int(w * 0.494), int(h * 0.391))
+    tap_xy(*star)
+    time.sleep(1.6)
+    hit = None
+    if u2_available():
+        try:
+            hit = find(screen(), "텍스트 통화", clickable=True)
+        except Exception:
+            hit = None
+    if hit:
+        tap(hit)
+    else:
+        tap_xy(*pill)
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        time.sleep(1)
+        try:
+            if in_text_call():
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def bubbles(ns=None):
+    """{(side, y1): text}. me=우리(local_message), them=상대(remote_message)."""
+    ns = ns or screen()
+    out = {}
+    for n in ns:
+        rid = n["rid"].split("/")[-1]
+        if rid not in ("local_message", "remote_message") or not n["text"]:
+            continue
+        out[("me" if rid == "local_message" else "them", n["y1"])] = n["text"]
+    return out
+
+
+def newest_remote(state):
+    rem = [(y, t) for (s, y), t in state.items() if s == "them"]
+    return max(rem) if rem else (None, None)
+
+
+def send(text):
+    ns = screen()
+    fld = by_rid(ns, "text_call_message_edit_text")
+    if not fld:
+        return False, "입력창 없음"
+    tap(fld)
+    time.sleep(0.6)
+    ime(True)
+    type_text(text)
+    time.sleep(1.0)
+    btn = by_rid(screen(), "text_call_submit_button")
+    if not btn:
+        rish("input keyevent 66")
+        time.sleep(0.5)
+        btn = by_rid(screen(), "text_call_submit_button")
+    if btn:
+        tap(btn)
+    ime(False)
+    time.sleep(1.2)
+    return bool(btn), "전송" if btn else "전송 실패"
+
+
+def end_call():
+    btn = by_rid(screen(), "btc_card_end_call_button")
+    if btn:
+        tap(btn)
+    else:
+        rish("input keyevent 6")
+
+
+# ------------------------------------------------------------------ 두뇌
+def qwen(messages, model=None, timeout=45, max_tokens=300):
+    body = json.dumps({"model": model or CFG["model"], "messages": messages,
+                       "max_tokens": max_tokens, "enable_thinking": False}).encode()
+    req = urllib.request.Request(CFG["base_url"].rstrip("/") + "/chat/completions",
+                                 data=body,
+                                 headers={"Authorization": "Bearer " + CFG["api_key"],
+                                          "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        d = json.loads(r.read().decode("utf-8", "replace"))
+    return (d["choices"][0]["message"].get("content") or "").strip()
+
+
+# ------------------------------------------------------------------ doctor
+def doctor():
+    ok = True
+
+    def chk(name, cond, hint=""):
+        nonlocal ok
+        print(("  ok   " if cond else "  FAIL ") + name)
+        if not cond:
+            ok = False
+            for ln in str(hint).splitlines():
+                print("       " + ln)
+
+    chk("API 키", bool(CFG["api_key"]), "config: " + CONF_PATH + '  {"api_key": "sk-..."}')
+    chk("rish (Shizuku shell)", "uid=2000" in rish("id"),
+        "Shizuku 앱 실행 → '셸에서 Shizuku 사용' → Termux 재시작 후 ~/rish 확인")
+    chk("통화 발신 권한 (CALL_PHONE)", "granted=true" in rish("dumpsys package com.android.shell | grep CALL_PHONE"))
+    d = rish("cmd role get-role-holders android.app.role.DIALER")
+    chk("기본 통화앱 = 삼성", "com.samsung.android.dialer" in d,
+        "삼성 통화를 기본으로: aicall --fix-dialer")
+    inc = rish("dumpsys package com.samsung.android.incallui | grep -m1 'enabled='")
+    chk("SamsungInCallUI 활성", "enabled=1" in inc, "aicall --fix-dialer")
+    tc = rish("dumpsys package com.samsung.android.callassistant | grep -c TEXT_CALL")
+    chk("Bixby 텍스트 통화 설치", tc.strip() not in ("", "0"), "Galaxy(One UI) 기기에서만 지원")
+    chk("ADBKeyboard", "com.android.adbkeyboard" in rish("pm list packages | grep adbkeyboard"),
+        "한국어 입력용: https://github.com/senzhk/ADBKeyBoard (APK 설치)")
+    print(("  ok   " if u2_available() else "  warn ") + "uiautomator2 서버(빠른 화면 읽기, 없으면 느린 폴백)")
+    print("\n" + ("모든 점검 통과" if ok else "실패 항목을 고친 뒤 다시 실행"))
+    return 0 if ok else 3
+
+
+def fix_dialer():
+    print(rish("pm enable com.samsung.android.incallui; pm enable com.samsung.android.dialer"))
+    print(rish("cmd role remove-role-holder android.app.role.DIALER com.lguplus.aicallagent"))
+    print(rish("cmd role add-role-holder android.app.role.DIALER com.samsung.android.dialer"))
+    print("DIALER 역할:", rish("cmd role get-role-holders android.app.role.DIALER").strip())
+    print("이제 삼성 통화 앱 → 설정 → 통화 설정 → 텍스트 통화 → '사용 중' 인지 확인")
+    return 0
+
+
+# ------------------------------------------------------------------ main
+def main():
+    args = sys.argv[1:]
+    opt = {"max_turns": 10, "model": None, "probe": False, "dump": False,
+           "keep": False, "doctor": False, "fix": False}
+    rest = []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in ("--probe", "--dump", "--keep", "--doctor", "--no-enhance"):
+            key = {"--probe": "probe", "--dump": "dump", "--keep": "keep",
+                   "--doctor": "doctor"}.get(a)
+            if key:
+                opt[key] = True
+        elif a == "--fix-dialer":
+            opt["fix"] = True
+        elif a == "--max-turns":
+            i += 1
+            opt["max_turns"] = int(args[i])
+        elif a == "--model":
+            i += 1
+            opt["model"] = args[i]
+        else:
+            rest.append(a)
+        i += 1
+
+    if opt["fix"]:
+        return fix_dialer()
+    if opt["doctor"]:
+        return doctor()
+    if opt["dump"]:
+        for n in screen():
+            if label(n):
+                print(f"{label(n)[:80]:80s} @{n['x']},{n['y']} {n['rid'].split('/')[-1]}")
+        print("#", save_dump("dump"))
+        return 0
+    if not rest:
+        sys.exit(__doc__)
+
+    goal, num = ("", rest[0]) if len(rest) == 1 else (rest[0], rest[1])
+
+    wake()
+    print(f"[1/4] 발신 {num}")
+    num, out = dial(num)
+    if not wait_call(30):
+        print("   통화 화면 안 뜸:", out.strip()[:80], "| state=", call_state())
+        return 1
+    time.sleep(2.5)
+    print(f"[2/4] 연결(state={call_state()}) → 텍스트 통화")
+    if not to_text_call():
+        print("   전환 실패. 덤프:", save_dump("switch-fail"))
+        if not opt["keep"]:
+            end_call()
+        return 2
+    print("   전환 ok")
+    if opt["probe"]:
+        time.sleep(8)
+        for (side, y), t in sorted(bubbles().items(), key=lambda kv: kv[0][1]):
+            print(f"   {'상대' if side == 'them' else '나'}: {t[:90]}")
+        print("#", save_dump("probe"))
+        if not opt["keep"]:
+            end_call()
+        return 0
+
+    sys_prompt = (
+        "너는 실제 전화 통화를 대신 하는 한국어 비서다. 네가 쓴 문장은 상대에게 그대로 음성으로 읽힌다.\n"
+        "말투: 실제 사람이 전화에서 말하듯 짧고 자연스럽게. 한 번에 한두 문장, 45자 이내. "
+        "딱딱한 보고체('확인했습니다', '안내드립니다') 대신 대화체를 써라.\n"
+        "금지: 같은 문장 반복. 방금 한 말을 또 하지 말고 상대의 새 말에 반응해라. "
+        "이미 물어본 것을 다시 묻지 마라.\n"
+        "판단: 목표에 없는 약속·금액·개인정보는 확정하지 말고 상대에게 되묻는다. "
+        "상대가 '누구세요/무슨 전화'라고 물으면 'AI 비서'라고 한 번만 밝히고 용건을 말한다.\n"
+        "진행: 상대가 말을 안 하면 4~5초 뒤 짧게 다시 물어봐도 된다. "
+        "상대가 끊으려 하거나 목표를 다 이루면 20자 안팎의 마무리 인사를 하고 [END] 를 붙인다.\n"
+        f"목표: {goal or '상대의 용건을 듣고 알맞게 응대한다'}"
+    )
+    hist = [{"role": "system", "content": sys_prompt}]
+    handled, last, stable_since, turns = set(), None, None, 0
+    t0 = time.time()
+    print("[3/4] 대화 루프")
+    while turns < opt["max_turns"]:
+        if call_state() == 0:
+            print("   상대가 끊음/통화 종료")
+            break
+        try:
+            st = bubbles()
+        except Exception as e:
+            print("   화면 읽기 실패:", e)
+            time.sleep(2)
+            continue
+        key_now, text_now = newest_remote(st)
+        if key_now is None:
+            if time.time() - t0 > 25:
+                hist.append({"role": "user", "content": "상대: (아직 말이 없음. 먼저 인사해)"})
+                key_now, text_now = ("greet", 0), "(상대 침묵)"
+            else:
+                time.sleep(1.5)
+                continue
+        if key_now != last:
+            last, stable_since = key_now, time.time()
+            time.sleep(1.5)
+            continue
+        if key_now in handled:
+            time.sleep(1.5)
+            continue
+        if time.time() - stable_since < 1.5:
+            time.sleep(1.0)
+            continue
+        handled.add(key_now)
+        for (side, y), t in sorted(st.items(), key=lambda kv: kv[0][1]):
+            if side == "them":
+                hist.append({"role": "user", "content": "상대: " + t})
+        print(f"   상대 > {text_now[:90]}")
+        try:
+            raw = qwen(hist, model=opt["model"])
+        except Exception as e:
+            print("   LLM 오류:", e)
+            time.sleep(3)
+            continue
+        done = "[END]" in raw
+        reply = raw.replace("[END]", "").strip()
+        if not reply:
+            continue
+        ok, how = send(reply)
+        hist.append({"role": "assistant", "content": reply})
+        turns += 1
+        print(f"   AI > {reply[:90]}  ({how})")
+        if done:
+            print("[4/4] 목표 완료")
+            time.sleep(4)
+            break
+    else:
+        print("[4/4] 턴 한도 도달")
+    if not opt["keep"] and call_state() != 0:
+        end_call()
+    print("# 덤프:", save_dump("final"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI 전화</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#0b0f14">
+<link rel="icon" href="/icon-192.png">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; padding: 16px 16px 28px; background: #0b0f14; color: #e7edf3;
+         font-family: -apple-system, "Noto Sans KR", system-ui, sans-serif; }
+  h1 { font-size: 20px; margin: 4px 0 2px; letter-spacing: -0.3px; }
+  .sub { color: #7d8b9a; font-size: 12.5px; margin-bottom: 16px; }
+  .card { background: #151b23; border: 1px solid #212a35; border-radius: 16px; padding: 14px; margin-bottom: 14px; }
+  label { display: block; font-size: 12.5px; color: #93a2b2; margin: 0 0 6px 2px; }
+  textarea, input[type=tel], select {
+    width: 100%; background: #0e141b; color: #e7edf3; border: 1px solid #263140;
+    border-radius: 12px; padding: 12px; font-size: 15px; font-family: inherit; }
+  textarea { min-height: 86px; resize: vertical; line-height: 1.45; }
+  input[type=tel] { font-size: 18px; letter-spacing: 0.6px; }
+  .row { display: flex; gap: 10px; margin-top: 12px; }
+  .row > * { flex: 1; }
+  .lblrow { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .lblrow label { margin: 0; }
+  .enh { background: #1b2430; border: 1px solid #2f4a63; color: #8fd0ff; border-radius: 999px;
+         padding: 6px 11px; font-size: 12.5px; font-weight: 600; }
+  .enh:disabled { opacity: .6; }
+  .auto { display: flex; align-items: center; gap: 7px; margin-top: 10px; font-size: 12.5px; color: #93a2b2; }
+  .auto input { width: 16px; height: 16px; accent-color: #35e08a; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .chip { background: #1b2430; border: 1px solid #2a3646; color: #b9c7d6; border-radius: 999px;
+          padding: 7px 12px; font-size: 12.5px; }
+  .chip:active { background: #253243; }
+  button.go { width: 100%; margin-top: 14px; padding: 16px; border: 0; border-radius: 14px;
+              font-size: 17px; font-weight: 700; color: #04120c; background: #35e08a; }
+  button.go.stop { background: #ff5b6e; color: #1a0207; }
+  button.go:disabled { opacity: .55; }
+  #status { margin-top: 10px; font-size: 13px; color: #8fa0b1; min-height: 18px; }
+  #log { background: #0a1017; border: 1px solid #1d2733; border-radius: 12px; padding: 12px;
+         font-family: ui-monospace, "Droid Sans Mono", monospace; font-size: 12.5px; line-height: 1.6;
+         white-space: pre-wrap; word-break: break-all; max-height: 44vh; overflow-y: auto; }
+  .them { color: #8fd0ff; }
+  .me   { color: #35e08a; }
+  .sys  { color: #7d8b9a; }
+  .err  { color: #ff7c8b; }
+  .hist { font-size: 12.5px; color: #93a2b2; padding: 8px 2px; border-bottom: 1px solid #1c242f;
+          display: flex; gap: 8px; }
+  .hist b { color: #cdd9e5; font-weight: 600; }
+  .hist span { color: #6e7c8b; margin-left: auto; white-space: nowrap; }
+</style>
+</head>
+<body>
+<h1>AI 전화</h1>
+<div class="sub">텍스트 통화를 누르면 AI로 바뀌는 마법 — 갤럭시<br>지시문을 적고 번호를 넣으면 AI가 직접 걸어서 대화합니다. (루트 불필요)</div>
+
+<div class="card">
+  <div class="lblrow">
+    <label>지시문 (AI가 이 목표대로 통화)</label>
+    <button id="enh" class="enh">AI로 다듬기</button>
+  </div>
+  <textarea id="goal" placeholder="예) 동네 치킨집에 전화해서 오늘 저녁 7시 이후로 후라이드 한 마리 픽업 예약해줘. 가격도 물어봐."></textarea>
+  <div class="chips">
+    <div class="chip" data-g="먼저 'AI 비서'라고 밝히고, 안부를 물어봐. 요즘 어떻게 지내는지 한 가지만 묻고, 답을 들으면 짧게 응원하고 감사 인사한 뒤 마무리해.">안부 전화</div>
+    <div class="chip" data-g="식당에 전화해서 내일 저녁 7시 4명 예약을 요청해. 7시가 안 되면 7시 30분도 괜찮다고 말하고, 최종 예약 시간을 확인해서 알려줘.">식당 예약</div>
+    <div class="chip" data-g="매장에 전화해서 오늘 영업하는지, 몇 시까지 하는지 물어보고 마무리해.">영업시간 확인</div>
+    <div class="chip" data-g="전화해서 택배가 언제 도착하는지 물어보고, 문 앞에 놓아달라고 정중히 부탁해.">택배 문의</div>
+  </div>
+
+  <label class="auto"><input type="checkbox" id="autoenh" checked> 통화 전에 지시문을 AI가 자동으로 다듬기</label>
+
+  <div class="row" style="margin-top:14px">
+    <div style="flex:2">
+      <label>전화번호</label>
+      <input id="number" type="tel" inputmode="tel" placeholder="01012345678">
+    </div>
+    <div>
+      <label>최대 턴</label>
+      <select id="turns">
+        <option>4</option><option selected>8</option><option>12</option><option>16</option>
+      </select>
+    </div>
+  </div>
+
+  <button id="go" class="go">전화 걸기</button>
+  <div id="status">대기 중</div>
+</div>
+
+<div class="card">
+  <label>통화 내용</label>
+  <div id="log" class="sys">아직 통화 기록이 없습니다.</div>
+</div>
+
+<div class="card">
+  <label>최근 기록</label>
+  <div id="hist">-</div>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const go = $("#go"), status = $("#status"), log = $("#log");
+
+document.querySelectorAll(".chip").forEach(c => c.onclick = () => { $("#goal").value = c.dataset.g; });
+
+let curId = null, from = 0, timer = null;
+
+function render(line) {
+  let cls = "sys";
+  if (line.startsWith("   상대")) cls = "them";
+  else if (line.startsWith("   AI")) cls = "me";
+  else if (line.startsWith("   [")) cls = "err";
+  const div = document.createElement("div");
+  div.className = cls;
+  div.textContent = line;
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+}
+
+function setRunning(on) {
+  go.textContent = on ? "통화 중지" : "전화 걸기";
+  go.classList.toggle("stop", on);
+}
+
+async function poll() {
+  if (!curId) return;
+  try {
+    const r = await fetch(`/api/log?id=${curId}&from=${from}`);
+    const d = await r.json();
+    if (d.lines && d.lines.length) {
+      if (log.textContent.startsWith("아직 통화")) log.textContent = "";
+      d.lines.forEach(render);
+      from = d.next;
+    }
+    const s = await (await fetch("/api/state")).json();
+    if (!d.running) {
+      clearInterval(timer); timer = null;
+      setRunning(false);
+      status.textContent = d.exit === 0 ? "통화 종료" : `통화 종료 (exit=${d.exit})`;
+      loadHistory();
+    } else {
+      status.textContent = `통화 중 · ${s.number} · ${from}줄`;
+    }
+  } catch (e) {
+    status.textContent = "서버 응답 없음 (Termux에서 callai 서버가 떠 있는지 확인)";
+  }
+}
+
+async function enhance() {
+  const goal = $("#goal").value.trim();
+  if (goal.length < 2) { status.textContent = "지시문을 먼저 적어 주세요"; return null; }
+  const btn = $("#enh");
+  btn.disabled = true; btn.textContent = "다듬는 중…"; status.textContent = "지시문 다듬는 중…";
+  try {
+    const r = await fetch("/api/enhance", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ goal, number: $("#number").value.trim() })
+    });
+    const d = await r.json();
+    if (!r.ok) { status.textContent = d.error || "다듬기 실패"; return null; }
+    $("#goal").value = d.goal;
+    status.textContent = "지시문을 다듬었습니다. 필요하면 고쳐 쓰세요.";
+    return d.goal;
+  } catch (e) {
+    status.textContent = "다듬기 실패: 서버 응답 없음";
+    return null;
+  } finally {
+    btn.disabled = false; btn.textContent = "AI로 다듬기";
+  }
+}
+$("#enh").onclick = enhance;
+
+go.onclick = async () => {
+  if (go.classList.contains("stop")) {
+    await fetch("/api/stop", { method: "POST" });
+    status.textContent = "중지 요청…";
+    return;
+  }
+  let goal = $("#goal").value.trim();
+  const number = $("#number").value.trim();
+  if (!goal) { status.textContent = "지시문을 입력해 주세요"; return; }
+  if (number.replace(/\D/g, "").length < 8) { status.textContent = "번호를 확인해 주세요"; return; }
+  if ($("#autoenh").checked) {
+    const better = await enhance();
+    if (!better) return;
+    goal = better;
+  }
+  status.textContent = "통화 준비 중…";
+  const r = await fetch("/api/start", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ goal, number, max_turns: parseInt($("#turns").value) })
+  });
+  const d = await r.json();
+  if (!r.ok) { status.textContent = d.error || "시작 실패"; return; }
+  curId = d.id; from = 0;
+  log.textContent = "";
+  setRunning(true);
+  status.textContent = `거는 중 · ${d.number}`;
+  clearInterval(timer);
+  timer = setInterval(poll, 900);
+};
+
+async function loadHistory() {
+  try {
+    const d = await (await fetch("/api/history")).json();
+    const box = $("#hist");
+    box.innerHTML = "";
+    if (!d.items.length) { box.textContent = "기록 없음"; return; }
+    d.items.forEach(it => {
+      const row = document.createElement("div");
+      row.className = "hist";
+      row.innerHTML = `<b>${it.number}</b> ${(it.goal || "").slice(0, 26)}…<span>${it.time.slice(5, 16)}</span>`;
+      box.appendChild(row);
+    });
+  } catch (e) {}
+}
+
+(async function init() {
+  const s = await (await fetch("/api/state")).json();
+  if (s.running) { curId = s.id; from = 0; setRunning(true); timer = setInterval(poll, 900); }
+  loadHistory();
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
+})();
+</script>
+</body>
+</html>

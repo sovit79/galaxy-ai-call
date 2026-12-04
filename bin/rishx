@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Client for rishd: run a shell command on the shell-uid (uid 2000) side fast.
+
+Usage:
+  rishx 'cmd'                 # run raw command
+  rishx tap 540 1200          # tap
+  rishx dump                 # ui dump, compact text/desc + bounds
+  rishx shot                 # screencap to /sdcard/DCIM/_shot.png
+  rishx app <package>         # launch app
+"""
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+SOCK_PATH = os.path.join(HOME, ".rishd.sock")
+
+
+def call(cmd, timeout=120):
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        s.connect(SOCK_PATH)
+    except (FileNotFoundError, ConnectionRefusedError):
+        subprocess.Popen(
+            [sys.executable, os.path.join(HOME, "bin", "rishd.py")],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        import time
+        for _ in range(50):
+            time.sleep(0.1)
+            try:
+                s.connect(SOCK_PATH)
+                break
+            except OSError:
+                continue
+        else:
+            raise SystemExit("rishd 시작 실패")
+    payload = (json.dumps({"cmd": cmd, "timeout": timeout}) + "\n").encode()
+    last = None
+    for attempt in range(2):
+        try:
+            s.sendall(payload)
+            buf = b""
+            while True:
+                chunk = s.recv(65536)
+                if not chunk:
+                    break
+                buf += chunk
+            s.close()
+            d = json.loads(buf.decode())
+            return d.get("out", ""), d.get("rc", 1)
+        except (ConnectionResetError, BrokenPipeError, json.JSONDecodeError) as e:
+            # 데몬이 명령 도중 재시작되면 소켓이 끊긴다 — 재기동 후 1회만 재시도.
+            last = e
+            try:
+                s.close()
+            except OSError:
+                pass
+            if attempt:
+                break
+            try:
+                os.unlink(SOCK_PATH)
+            except OSError:
+                pass
+            subprocess.Popen(
+                [sys.executable, os.path.join(HOME, "bin", "rishd.py")],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            for _ in range(50):
+                time.sleep(0.1)
+                try:
+                    s.connect(SOCK_PATH)
+                    break
+                except OSError:
+                    continue
+            else:
+                break
+    raise SystemExit(f"rishd 통신 실패: {last}")
+
+
+DUMP_FILTER = (
+    "rm -f /data/local/tmp/hx.xml; "
+    "uiautomator dump /data/local/tmp/hx.xml >/dev/null 2>&1; "
+    '[ -s /data/local/tmp/hx.xml ] || { echo "DUMP-FAILED"; exit 9; }; '
+    'tr ">" "\\n" < /data/local/tmp/hx.xml | grep -E \'(text|content-desc)="[^"]+"\' | '
+    'sed -E "s/<node //; s/(index|package|checkable|checked|enabled|focusable|focused|'
+    'scrollable|long-clickable|password|selected|drawing-order|hint|resource-id|class)'
+    '=\\"[^\\"]*\\" ?//g"'
+)
+
+
+def main():
+    a = sys.argv[1:]
+    if not a:
+        raise SystemExit(__doc__)
+    # 양보 플래그: 사용자가 폰을 넘겨받으면 UI 자동화를 즉시 거부한다(10분 후 자동 만료).
+    y = os.path.join(HOME, ".hermes", "YIELD")
+    if os.path.exists(y) and not os.environ.get("FORCE_UI"):
+        try:
+            if time.time() - os.path.getmtime(y) < 600:
+                sys.stderr.write(
+                    "USER-TAKEOVER: 사용자가 폰을 사용 중 — 자동화 중단됨. 즉시 멈추고 사용자에게 양보할 것.\n"
+                )
+                sys.exit(42)
+        except OSError:
+            pass
+    if a[0] == "tap":
+        out, rc = call(f"input tap {a[1]} {a[2]}")
+    elif a[0] == "dump":
+        out, rc = call(DUMP_FILTER)
+    elif a[0] == "shot":
+        out, rc = call("screencap -p /sdcard/DCIM/_shot.png && echo shot-ok")
+    elif a[0] == "app":
+        out, rc = call(
+            f"am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p {a[1]}"
+        )
+    else:
+        out, rc = call(" ".join(a))
+    sys.stdout.write(out)
+    if rc:
+        sys.stdout.write(f"\n[rc={rc}]\n")
+
+
+if __name__ == "__main__":
+    main()

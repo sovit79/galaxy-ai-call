@@ -1,0 +1,97 @@
+# aicall for Termux — 루트 없이 AI가 전화를 건다
+
+**텍스트 통화를 누르면 AI로 바뀌는 마법 — 갤럭시.**
+
+지시문 한 줄과 번호만 넣으면 갤럭시가 직접 전화를 겁니다. 통화가 붙으면 삼성 **텍스트 통화**로
+자동 전환되고, 상대가 하는 말은 화면에 자막으로, AI의 답변은 상대에게 음성으로 전달됩니다. 루트,
+VoIP, Twilio 없이 내 SIM과 내 번호 그대로.
+
+[English](README.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md)
+
+## 설치 (한 줄)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sovit79/aicall-termux/main/install.sh | bash
+```
+
+설치 스크립트가 `~/.local/share/aicall` 에 파일을 넣고 `aicall` / `aicall-server` 를 `$PREFIX/bin`
+에 연결합니다. API 키를 한 번 묻고, 필요한 APK 두 개(uiautomator2 서버, ADBKeyboard)와
+기본 통화앱 변경은 물어보고 진행합니다.
+
+그다음 Chrome에서 **http://127.0.0.1:8765** → ⋮ → *홈 화면에 추가*. 프롬프트칸 + 번호 + 버튼 하나짜리
+'AI 전화' 앱 아이콘이 생깁니다.
+
+## 필요한 것
+
+| | |
+|---|---|
+| 폰 | **텍스트 통화**가 되는 삼성 갤럭시 (One UI 5.1+) |
+| | `통화 설정 → 텍스트 통화 → 사용 중` 이어야 합니다 |
+| Termux | 최근 빌드 + `python3`, `curl` |
+| Shizuku | 루트 없이 셸 명령(발신·탭)을 쓰기 위해 필요 (`rish`) |
+| 화면 읽기 | uiautomator2 서버 APK (설치 때 물어봄). 없으면 느린 폴백 |
+| 한글 입력 | ADBKeyboard APK (설치 때 물어봄). `input text` 는 한글을 조용히 버립니다 |
+| 모델 | OpenAI 호환 아무거나. 기본값은 Alibaba Model Studio **Token Plan** |
+
+## 쓰는 법
+
+앱: 지시문 + 번호 → *전화 걸기*. "AI로 다듬기"를 누르면 거친 지시가 통화용 브리프
+(목적 / 물어볼 것 / 확정 가능 범위 / 끊는 조건)로 정리되고, 그걸 손봐서 걸 수 있습니다.
+
+CLI:
+
+```bash
+aicall "안부를 물어보고 짧게 마무리해" 01012345678
+aicall --probe 01012345678      # 발신 + 텍스트통화 전환까지만 확인하고 끊기
+aicall --doctor                 # 환경 점검
+aicall --dump                   # 지금 화면 노드 덤프
+aicall --max-turns 6 --model qwen3.8-flash "…" 010…
+```
+
+설정은 `~/.config/aicall/config.json` (`600`):
+
+```json
+{ "api_key": "sk-…", "base_url": "https://…/compatible-mode/v1", "model": "qwen3.8-flash" }
+```
+
+환경변수로 덮어쓸 수 있습니다: `AICALL_API_KEY`, `AICALL_BASE_URL`, `AICALL_MODEL`,
+`AICALL_U2_URL`, `AICALL_PORT`.
+
+## 동작 원리
+
+```
+지시문 + 번호
+   │
+   ├─ Shizuku shell  am start -a CALL -d tel:…       (CALL_PHONE 은 shell UID 권한)
+   ├─ 인콜 화면 ★ 통화 어시스트 → 텍스트 통화          (삼성 텍스트통화가 통화 오디오를 맡음)
+   │      상대 음성 ─► remote_message (화면 자막)
+   │      내 답변   ─► local_message  ─► 삼성 TTS ─► 상대가 음성으로 들음
+   └─ LLM(OpenAI 호환)이 자막을 읽고 다음 말을 쓴다
+```
+
+턴 처리에서 중요한 것: 자막은 단어 단위로 늘어나므로 1.5초 이상 안정된 뒤에 답합니다. 말풍선은
+(좌/우, y위치)로 식별해 한 번만 답합니다. 답변은 소리로 읽히므로 한두 문장, 45자 이내로 짧게 씁니다.
+
+## 설치 세부
+
+Shizuku/rish, uiautomator2 서버, ADBKeyboard, 통화앱 역할 변경, 텍스트 통화 켜는 방법은
+[docs/SETUP.md](docs/SETUP.md). 알려진 한계는 [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
+
+## 한계 (중요)
+
+- **목소리는 모델이 아니라 삼성 TTS입니다.** 루트 없이는 앱이 통화 오디오 스트림을 잡을 수 없어서,
+  LLM은 글자만 쓰고 삼성이 그걸 읽습니다. 실제 통화에 Qwen 목소리를 넣으려면 Android 14
+  CallCompanion APK가 따로 필요합니다 — 이 저장소가 하는 일이 아닙니다.
+- 상대는 첫머리에 텍스트 통화 안내("안녕하세요. 텍스트 통화를 통해…")를 듣습니다.
+- 폰 화면을 조작하는 방식이라 화면이 켜져 있어야 하고, 턴당 2~4초 걸립니다.
+- 스팸·텔레마케팅·사칭에 쓰지 마세요. 물으면 AI 비서라고 밝힙니다.
+
+## 제거
+
+```bash
+bash uninstall.sh          # 또는: curl -fsSL …/uninstall.sh | bash
+```
+
+## 라이선스
+
+MIT — [LICENSE](LICENSE).

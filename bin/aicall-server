@@ -1,0 +1,32 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# aicall-server — AI 전화 웹앱 서버 관리
+#   aicall-server start|stop|restart|status|log
+set -u
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+PORT="${AICALL_PORT:-8765}"
+PIDF="$HOME/.aicall/server.pid"
+LOG="$HOME/.aicall/server.log"
+mkdir -p "$HOME/.aicall"
+
+alive() { curl -s -m 2 "http://127.0.0.1:$PORT/api/state" >/dev/null 2>&1; }
+
+case "${1:-start}" in
+  start)
+    if alive; then echo "이미 실행 중: http://127.0.0.1:$PORT"; exit 0; fi
+    nohup python3 "$ROOT/callai/server.py" >> "$LOG" 2>&1 &
+    echo $! > "$PIDF"
+    sleep 2
+    if alive; then echo "시작: http://127.0.0.1:$PORT"; else echo "실패 — $LOG"; exit 1; fi
+    ;;
+  stop)
+    if [ -f "$PIDF" ]; then kill "$(cat "$PIDF")" 2>/dev/null; rm -f "$PIDF"; fi
+    sleep 1
+    alive && echo "여전히 응답함 (수동 확인: $LOG)" || echo "중지됨"
+    ;;
+  restart) "$0" stop; sleep 1; "$0" start ;;
+  status)
+    if alive; then echo "실행 중: http://127.0.0.1:$PORT"; else echo "중지 상태"; fi
+    ;;
+  log) tail -n 40 "$LOG" ;;
+  *) echo "usage: aicall-server start|stop|restart|status|log"; exit 2 ;;
+esac
