@@ -114,8 +114,14 @@ class H(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=STATIC, **kw)
 
-    def log_message(self, *a):
-        pass
+    def log_message(self, fmt, *args):
+        try:                                    # 접근 로그: 앱이 서버에 붙는지 눈으로 확인용
+            p = self.path.split("?")[0]
+            if p.startswith("/api/"):
+                with open(os.path.join(HOME, ".aicall", "access.log"), "a") as f:
+                    f.write(time.strftime("%H:%M:%S") + " " + p + "\n")
+        except Exception:
+            pass
 
     def _json(self, obj, code=200):
         body = json.dumps(obj, ensure_ascii=False).encode()

@@ -65,6 +65,14 @@
 </style>
 </head>
 <body>
+<div class="card off" id="offline" hidden>
+  <b>서버가 꺼져 있습니다</b>
+  <p>이 앱은 Termux 안에서 도는 서버(127.0.0.1:8765)에 붙습니다. Termux를 열면 자동으로 켜지고,
+     5분마다 자동 재시작 점검이 걸려 있습니다.</p>
+  <a class="go2" href="intent://#Intent;component=com.termux/.app.TermuxActivity;end">Termux 열기</a>
+  <button class="go2 ghost" id="retry">다시 확인</button>
+</div>
+
 <div class="toprow">
   <h1>Galaxy AI Call</h1>
   <div id="srv" class="srv">● 확인 중</div>
@@ -157,12 +165,14 @@ function render(line) {
 }
 
 function showOffline(on) {
-  $("#offline").hidden = !on;
+  const el = $("#offline");
+  if (el) el.hidden = !on;
   $("#goal").disabled = on; $("#number").disabled = on; go.disabled = on;
   if (on) status.textContent = "서버 꺼짐";
 }
 
-$("#retry").onclick = async () => {
+const R = $("#retry");
+if (R) R.onclick = async () => {
   status.textContent = "확인 중…";
   try { await fetch("/api/state"); location.reload(); }
   catch (e) { status.textContent = "아직 서버가 없습니다 — Termux를 열어 주세요"; }

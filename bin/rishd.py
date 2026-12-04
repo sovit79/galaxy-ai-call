@@ -4,9 +4,11 @@ instead of ~1000ms of JVM startup. Listens on a unix socket, one request at a ti
 import json
 import os
 import re
+import select
 import socket
 import subprocess
 import threading
+import time
 
 HOME = os.path.expanduser("~")
 SOCK_PATH = os.path.join(HOME, ".rishd.sock")
@@ -33,7 +35,16 @@ class Rish:
             env={**os.environ, "RISH_PRESERVE_ENV": "0"},
         )
 
-    def run(self, cmd, timeout=120):
+    def kill(self):
+        if self.proc:
+            try:
+                self.proc.kill()
+                self.proc.wait(timeout=5)
+            except Exception:
+                pass
+        self.proc = None
+
+    def run(self, cmd, timeout=45):
         with self.lock:
             self.start()
             try:
@@ -41,21 +52,37 @@ class Rish:
                 self.proc.stdin.write("echo __RC__$?\n")
                 self.proc.stdin.flush()
             except (BrokenPipeError, ValueError):
+                self.kill()
                 self.start()
                 return "", 1
-            out, rc = [], 1
+            out = []
+            deadline = time.time() + timeout
+            fd = self.proc.stdout
             while True:
-                line = self.proc.stdout.readline()
+                remain = deadline - time.time()
+                if remain <= 0:
+                    # 멈춘 명령이 데몬 전체를 막지 않도록 rish 를 죽이고 새로 띄운다
+                    self.kill()
+                    try:
+                        os.unlink(SOCK_PATH)
+                    except OSError:
+                        pass
+                    os._exit(1)          # 데몬 종료 → 클라이언트가 새로 띄운다
+                try:
+                    ready, _, _ = select.select([fd], [], [], min(remain, 1.0))
+                except Exception:
+                    self.kill(); self.start(); return "".join(out), 1
+                if not ready:
+                    continue
+                line = fd.readline()
                 if line == "":
+                    self.kill()
                     self.start()
                     return "".join(out), 1
                 m = MARK.match(line)
                 if m:
-                    rc = int(m.group(1))
-                    break
+                    return "".join(out), int(m.group(1))
                 out.append(line)
-            return "".join(out), rc
-
 
 def serve():
     rish = Rish()

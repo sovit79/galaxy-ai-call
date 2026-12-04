@@ -17,6 +17,7 @@ import base64
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -75,16 +76,21 @@ def _recover_rishd():
 
 
 def rish(cmd, timeout=45):
+    """셸 명령 실행. 기기 쪽에 timeout 을 걸어 어떤 명령도 데몬을 영구히 막지 못하게 한다."""
+    soft = max(6, int(timeout * 0.6))
+    guarded = "timeout %d sh -c %s" % (soft, shlex.quote(cmd))
+    bin_rishx = os.path.join(HOME, "bin", "rishx")
     try:
-        p = subprocess.run([os.path.join(HOME, "bin", "rishx"), cmd],
-                           capture_output=True, text=True, timeout=timeout)
-        return (p.stdout or "") + (p.stderr or "")
+        p = subprocess.run([bin_rishx, guarded], capture_output=True, text=True, timeout=timeout)
+        out = (p.stdout or "") + (p.stderr or "")
+        if "[timeout" in out:
+            print("   [기기 명령 타임아웃]", flush=True)
+        return out
     except subprocess.TimeoutExpired:
-        print("   [rish 타임아웃] 데몬 재시작 후 1회 재시도", flush=True)
+        print("   [rish 클라이언트 타임아웃] 데몬 재시작 후 1회 재시도", flush=True)
         _recover_rishd()
         try:
-            p = subprocess.run([os.path.join(HOME, "bin", "rishx"), cmd],
-                               capture_output=True, text=True, timeout=timeout)
+            p = subprocess.run([bin_rishx, guarded], capture_output=True, text=True, timeout=timeout)
             return (p.stdout or "") + (p.stderr or "")
         except subprocess.TimeoutExpired:
             return "[RISH-DEAD] Shizuku 또는 Termux 세션을 확인하세요"
@@ -225,7 +231,8 @@ def save_dump(tag):
 
 
 def call_state():
-    m = re.search(r"mCallState=(\d)", rish("dumpsys telephony.registry | grep -m1 mCallState"))
+    out = rish("dumpsys telephony.registry | grep -m1 mCallState", timeout=12)
+    m = re.search(r"mCallState=(\d)", out)
     return int(m.group(1)) if m else -1
 
 
