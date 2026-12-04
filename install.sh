@@ -1,7 +1,7 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # aicall-termux — 한 줄 설치 스크립트
 #
-#   curl -fsSL https://raw.githubusercontent.com/sovit79/aicall-termux/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/sovit79/galaxy-ai-call/main/install.sh | bash
 #
 # 하는 일
 #   1) 파일 설치: ~/.local/share/aicall → ~/bin/aicall, ~/bin/aicall-server
@@ -18,7 +18,7 @@
 #   AICALL_YES=1     모든 선택 질문에 yes
 set -uo pipefail
 
-REPO="sovit79/aicall-termux"
+REPO="sovit79/galaxy-ai-call"
 BRANCH="main"
 DEST="${AICALL_HOME:-$HOME/.local/share/aicall}"
 PREFIX_DIR="${PREFIX:-/data/data/com.termux/files/usr}"

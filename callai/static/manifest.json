@@ -1,6 +1,6 @@
 {
-  "name": "AI 전화",
-  "short_name": "AI전화",
+  "name": "Galaxy AI Call",
+  "short_name": "AI Call",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

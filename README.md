@@ -1,4 +1,6 @@
-# aicall for Termux — AI phone calls, no root
+![Galaxy AI Call](assets/banner.png)
+
+# Galaxy AI Call
 
 **Tap “Text Call” and the call becomes an AI — Galaxy.**
 
@@ -7,12 +9,21 @@ switches itself into Samsung **Text Call** (Bixby Text Call): the other side hea
 say appears on screen as text, and an LLM answers turn by turn. No root, no VoIP, no Twilio — your
 own SIM and your own number.
 
+![license](https://img.shields.io/badge/license-MIT-35e08a)
+![root](https://img.shields.io/badge/root-not%20required-35e08a)
+![platform](https://img.shields.io/badge/platform-Termux%20%2B%20Galaxy-0b0f14)
+![model](https://img.shields.io/badge/model-any%20OpenAI--compatible-0b0f14)
+
+| The app (home-screen PWA) | During the call (Samsung Text Call) |
+|---|---|
+| ![app](assets/app.jpg) | ![call](assets/call.jpg) |
+
 [한국어](README.ko.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md)
 
 ## Install (one line)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/sovit79/aicall-termux/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/sovit79/galaxy-ai-call/main/install.sh | bash
 ```
 
 The script installs to `~/.local/share/aicall`, links `aicall` / `aicall-server` into `$PREFIX/bin`,
@@ -107,6 +118,12 @@ dialer role change, and the Text Call toggle. Known limits: [docs/LIMITATIONS.md
 ```bash
 bash uninstall.sh          # or: curl -fsSL …/uninstall.sh | bash
 ```
+
+## Keywords
+
+`galaxy ai call` · `samsung text call` · `bixby text call` · `ai phone call` · `termux` · `shizuku`
+· `android automation` · `llm voice agent` · `qwen` · `alibaba token plan` · `uiautomator2` ·
+`no root` · `call automation` · `korean`
 
 ## License
 

@@ -1,4 +1,6 @@
-# aicall for Termux — 루트 없이 AI가 전화를 건다
+![Galaxy AI Call](assets/banner.png)
+
+# Galaxy AI Call
 
 **텍스트 통화를 누르면 AI로 바뀌는 마법 — 갤럭시.**
 
@@ -6,12 +8,20 @@
 자동 전환되고, 상대가 하는 말은 화면에 자막으로, AI의 답변은 상대에게 음성으로 전달됩니다. 루트,
 VoIP, Twilio 없이 내 SIM과 내 번호 그대로.
 
+![license](https://img.shields.io/badge/license-MIT-35e08a)
+![root](https://img.shields.io/badge/root-not%20required-35e08a)
+![platform](https://img.shields.io/badge/platform-Termux%20%2B%20Galaxy-0b0f14)
+
+| 앱(홈 화면 PWA) | 통화 중(삼성 텍스트 통화) |
+|---|---|
+| ![app](assets/app.jpg) | ![call](assets/call.jpg) |
+
 [English](README.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md)
 
 ## 설치 (한 줄)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/sovit79/aicall-termux/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/sovit79/galaxy-ai-call/main/install.sh | bash
 ```
 
 설치 스크립트가 `~/.local/share/aicall` 에 파일을 넣고 `aicall` / `aicall-server` 를 `$PREFIX/bin`
@@ -106,6 +116,11 @@ Shizuku/rish, uiautomator2 서버, ADBKeyboard, 통화앱 역할 변경, 텍스�
 ```bash
 bash uninstall.sh          # 또는: curl -fsSL …/uninstall.sh | bash
 ```
+
+## 검색어
+
+`갤럭시 AI 전화` · `삼성 텍스트 통화` · `빅스비 텍스트 콜` · `AI 전화` · `Termux` · `Shizuku`
+· `안드로이드 자동화` · `LLM 음성 에이전트` · `Qwen` · `알리바바 토큰 플랜` · `루트 없이` · `통화 자동화`
 
 ## 라이선스
 

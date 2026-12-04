@@ -12,7 +12,7 @@ número.
 ## Instalación (una línea)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/sovit79/aicall-termux/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/sovit79/galaxy-ai-call/main/install.sh | bash
 ```
 
 Instala en `~/.local/share/aicall`, enlaza `aicall` / `aicall-server` en `$PREFIX/bin`, pide una clave

@@ -11,7 +11,7 @@
 ## インストール(1 行)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/sovit79/aicall-termux/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/sovit79/galaxy-ai-call/main/install.sh | bash
 ```
 
 `~/.local/share/aicall` に展開し、`aicall` / `aicall-server` を `$PREFIX/bin` にリンクします。
