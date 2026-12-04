@@ -1,3 +1,5 @@
+![Galaxy AI Call](assets/banner.png)
+
 # Galaxy AI Call
 
 **「텍스트 통화」を押すと通話が AI に変わる魔法 — Galaxy.**

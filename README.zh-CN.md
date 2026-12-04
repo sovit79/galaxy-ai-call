@@ -1,3 +1,5 @@
+![Galaxy AI Call](assets/banner.png)
+
 # Galaxy AI Call
 
 **点一下「文本通话」,通话就变成 AI — Galaxy。**

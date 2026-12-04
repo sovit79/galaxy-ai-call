@@ -1,3 +1,5 @@
+![Galaxy AI Call](assets/banner.png)
+
 # Galaxy AI Call
 
 **Toca «Llamada de texto» y la llamada se convierte en IA — Galaxy.**
