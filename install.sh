@@ -68,6 +68,8 @@ chmod 755 "$DEST/bin/aicall" "$DEST/bin/aicall-server" "$DEST/bin/rishx"
 mkdir -p "$BINDIR" "$HBIN" "$CONFDIR" "$HOME/.aicall"
 ln -sf "$DEST/bin/aicall"        "$BINDIR/aicall"
 ln -sf "$DEST/bin/aicall-server" "$BINDIR/aicall-server"
+ln -sf "$DEST/bin/aicall"        "$HBIN/aicall"
+ln -sf "$DEST/bin/aicall-server" "$HBIN/aicall-server"
 cp -f "$DEST/bin/rishx"    "$HBIN/rishx"
 cp -f "$DEST/bin/rishd.py" "$HBIN/rishd.py"
 chmod 755 "$HBIN/rishx" "$HBIN/rishd.py"
@@ -151,7 +153,7 @@ if ! grep -qs "aicall autostart" "$HOME/.bashrc" 2>/dev/null; then
   {
     echo ''
     echo '# aicall autostart'
-    echo '[ -x "$HOME/bin/aicall-server" ] && "$HOME/bin/aicall-server" start >/dev/null 2>&1'
+    echo "\"$DEST/bin/aicall-server\" start >/dev/null 2>&1"
   } >> "$HOME/.bashrc"
   ok "~/.bashrc 에 자동 시작 추가"
 else
