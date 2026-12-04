@@ -1,4 +1,4 @@
-const C = "aicall-v2";
+const C = "aicall-v3";
 const SHELL = ["/", "/manifest.json", "/icon-192.png"];
 
 self.addEventListener("install", e => {
@@ -18,6 +18,6 @@ self.addEventListener("fetch", e => {
       const copy = r.clone();
       caches.open(C).then(c => c.put(e.request, copy)).catch(() => {});
       return r;
-    }).catch(() => caches.match(e.request))
+    }).catch(() => caches.match(e.request).then(r => r || (e.request.mode === "navigate" ? caches.match("/") : undefined)))
   );
 });
