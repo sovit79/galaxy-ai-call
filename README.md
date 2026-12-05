@@ -20,6 +20,20 @@ own SIM and your own number.
 
 [한국어](README.ko.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md)
 
+## Features
+
+- **Prompt → real call**: one line of instruction, one number; the phone dials your own SIM.
+- **Samsung Text Call bridge**: the caller's speech becomes on-screen text, your reply is spoken back —
+  no root, no VoIP, no cloud telephony.
+- **Tone control**: 반말 / 존댓말 / auto (from the prompt). Casual stays casual even if the other side is polite.
+- **Opening line rules**: outgoing calls state the purpose first; incoming calls ask “what are you calling about?”.
+- **AI polish**: rewrites a vague prompt into a call brief (purpose / questions / what may be confirmed / when to stop).
+- **Answers incoming calls** too: turn on the watcher, tap Text Call when it rings, get a 3-line summary afterwards (`~/.aicall/inbox`).
+- **App** (home-screen PWA): prompt + number + tone, live transcript, recent calls, tap an entry to reuse it,
+  prompt/number auto-saved, server-status chip, offline card.
+- **5 UI languages** (ko/en/ja/zh/es, follows the system language) and 5 README translations.
+- **Self-healing**: `~/.bashrc` autostart, 5-minute watchdog, hung-shell recovery, access log.
+
 ## Install (one line)
 
 ```bash
