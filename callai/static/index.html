@@ -121,6 +121,14 @@
       <input id="number" type="tel" inputmode="tel" placeholder="01012345678">
     </div>
     <div>
+      <label data-i18n="tone_label">말투</label>
+      <select id="tone">
+        <option value="auto" data-i18n="tone_auto">자동</option>
+        <option value="polite" data-i18n="tone_polite">존댓말</option>
+        <option value="casual" data-i18n="tone_casual">반말</option>
+      </select>
+    </div>
+    <div>
       <label data-i18n="turns_label">최대 턴</label>
       <select id="turns">
         <option>4</option><option selected>8</option><option>12</option><option>16</option>
@@ -177,7 +185,7 @@ const I18N = {
     chip3_g: "매장에 전화해서 오늘 영업하는지, 몇 시까지 하는지 물어보고 마무리해.",
     chip4_g: "전화해서 택배가 언제 도착하는지 물어보고, 문 앞에 놓아달라고 정중히 부탁해.",
     autoenh: "통화 전에 지시문을 AI가 자동으로 다듬기",
-    number_label: "전화번호", turns_label: "최대 턴", go: "전화 걸기", stop: "통화 중지",
+    number_label: "전화번호", turns_label: "최대 턴", tone_label: "말투", tone_auto: "자동", tone_polite: "존댓말", tone_casual: "반말", go: "전화 걸기", stop: "통화 중지",
     status_idle: "대기 중", status_checking: "서버 확인 중…", status_ready: "통화 준비 중…",
     status_calling: "거는 중", status_in_call: "통화 중", status_hangup: "통화 종료",
     status_stopping: "중지 요청…", status_srv_off: "서버 꺼짐", lines: "줄",
@@ -207,7 +215,7 @@ const I18N = {
     chip3_g: "Call the shop and ask whether it is open today and until what time, then finish.",
     chip4_g: "Call and ask when the parcel will arrive, then politely ask them to leave it at the door.",
     autoenh: "Let the AI polish the prompt before dialing",
-    number_label: "Phone number", turns_label: "Max turns", go: "Call now", stop: "Stop call",
+    number_label: "Phone number", turns_label: "Max turns", tone_label: "Tone", tone_auto: "auto", tone_polite: "polite", tone_casual: "casual", go: "Call now", stop: "Stop call",
     status_idle: "idle", status_checking: "checking server…", status_ready: "preparing…",
     status_calling: "dialing", status_in_call: "in call", status_hangup: "call ended",
     status_stopping: "stopping…", status_srv_off: "server off", lines: "lines",
@@ -237,7 +245,7 @@ const I18N = {
     chip3_g: "店に電話して今日営業しているか、何時までか確認して終える。",
     chip4_g: "電話して荷物がいつ届くか聞き、玄関前に置いてほしいと丁寧に頼む。",
     autoenh: "発信前に指示文を AI が整える",
-    number_label: "電話番号", turns_label: "最大ターン", go: "電話する", stop: "通話を止める",
+    number_label: "電話番号", turns_label: "最大ターン", tone_label: "話し方", tone_auto: "自動", tone_polite: "敬語", tone_casual: "タメ口", go: "電話する", stop: "通話を止める",
     status_idle: "待機中", status_checking: "サーバー確認中…", status_ready: "準備中…",
     status_calling: "発信中", status_in_call: "通話中", status_hangup: "通話終了",
     status_stopping: "停止要求…", status_srv_off: "サーバー停止", lines: "行",
@@ -267,7 +275,7 @@ const I18N = {
     chip3_g: "给店里打电话问今天是否营业、到几点,然后结束。",
     chip4_g: "打电话问快递什么时候到,礼貌地请对方放在门口。",
     autoenh: "拨号前让 AI 自动润色指令",
-    number_label: "电话号码", turns_label: "最大轮数", go: "拨打电话", stop: "挂断",
+    number_label: "电话号码", turns_label: "最大轮数", tone_label: "语气", tone_auto: "自动", tone_polite: "敬语", tone_casual: "平语", go: "拨打电话", stop: "挂断",
     status_idle: "待机中", status_checking: "检查服务器…", status_ready: "准备中…",
     status_calling: "拨号中", status_in_call: "通话中", status_hangup: "通话结束",
     status_stopping: "正在停止…", status_srv_off: "服务器已关闭", lines: "行",
@@ -297,7 +305,7 @@ const I18N = {
     chip3_g: "Llama a la tienda y pregunta si hoy abre y hasta qué hora, luego termina.",
     chip4_g: "Llama y pregunta cuándo llega el paquete, y pide amablemente que lo dejen en la puerta.",
     autoenh: "Que la IA pula la instrucción antes de marcar",
-    number_label: "Número", turns_label: "Turnos máx.", go: "Llamar", stop: "Colgar",
+    number_label: "Número", turns_label: "Turnos máx.", tone_label: "Registro", tone_auto: "auto", tone_polite: "formal", tone_casual: "informal", go: "Llamar", stop: "Colgar",
     status_idle: "en espera", status_checking: "comprobando servidor…", status_ready: "preparando…",
     status_calling: "marcando", status_in_call: "en llamada", status_hangup: "llamada terminada",
     status_stopping: "deteniendo…", status_srv_off: "servidor apagado", lines: "líneas",
@@ -492,7 +500,7 @@ $("#wbtn").onclick = async () => {
   try {
     await fetch(on ? "/api/incoming/stop" : "/api/incoming/start", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ max_turns: 10 })
+      body: JSON.stringify({ max_turns: 10, tone: $("#tone").value })
     });
   } catch (e) { status.textContent = t("msg_srv_conn"); }
   await watchPoll();
@@ -519,7 +527,8 @@ go.onclick = async () => {
   try {
     r = await fetch("/api/start", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ goal, number, max_turns: parseInt($("#turns").value) })
+      body: JSON.stringify({ goal, number, tone: $("#tone").value,
+                             max_turns: parseInt($("#turns").value) })
     });
   } catch (e) {
     setSrv("off"); showOffline(true);

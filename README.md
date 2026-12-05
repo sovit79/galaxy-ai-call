@@ -99,6 +99,21 @@ Turn loop details that matter: the caption grows word by word, so the agent wait
 settle before answering; each bubble is answered once (keyed by side + y position); replies are one
 or two short sentences, because they are spoken aloud.
 
+## Tone (반말 / 존댓말)
+
+Replies follow the prompt's register, and the register is now explicit:
+
+```bash
+aicall --tone casual "친구처럼 안부 물어봐" 010...
+
+aicall --tone auto     # (default) casual if the prompt says 친구/반말/편하게, else polite
+aicall --tone polite
+```
+
+With `casual` the model is told to keep 반말 even if the other side speaks politely, and never to
+switch mid-call. The app exposes the same choice as a 말투 selector next to the turn count, and it
+applies to incoming-call answering too.
+
 ## Text Call greeting (「인사말」)
 
 Call settings → Text call → **Greeting** has three separate fields:

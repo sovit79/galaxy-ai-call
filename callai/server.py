@@ -58,7 +58,9 @@ ENH_SYS = (
     "담을 것: 1) 통화 목적 한 문장. 2) 상대에게 물어볼 것(지시에 있는 것만, 최대 3개). "
     "3) 확정해도 되는 범위와 하면 안 되는 것. 4) 끝내는 조건.\n"
     "금지: 지시에 없는 사실(메뉴·가격·업무명·서류·시간·이름)을 지어내기. 모르면 "
-    "'상대에게 확인한다'로 남긴다. 같은 말 반복, 과한 수식어."
+    "'상대에게 확인한다'로 남긴다. 같은 말 반복, 과한 수식어.\n"
+    "말투: 지시에 말투가 있으면(반말·친구처럼·편하게 / 존댓말·정중히) 브리프 마지막 줄에 "
+    "'말투: 반말 유지' 처럼 그대로 적고, 그 지시를 바꾸거나 순화하지 마라."
 )
 
 
@@ -240,7 +242,9 @@ class H(SimpleHTTPRequestHandler):
             rid = time.strftime("%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
             ACTIVE["id"] = rid
         os.makedirs(LOGDIR, exist_ok=True)
-        cmd = [sys.executable, AICALL, "--max-turns", str(max(2, min(turns, 20))), goal, num]
+        tone = str(body.get("tone") or "auto")
+        cmd = [sys.executable, AICALL, "--max-turns", str(max(2, min(turns, 20))),
+               "--tone", tone, goal, num]
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, env=dict(os.environ, PYTHONUNBUFFERED="1"), bufsize=1)
         RUNS[rid] = {"proc": proc, "lines": deque(maxlen=800), "started": time.time(),
@@ -254,7 +258,8 @@ class H(SimpleHTTPRequestHandler):
         turns = max(2, min(int(body.get("max_turns") or 10), 30))
         rid = "w" + time.strftime("%m%d-%H%M%S")
         os.makedirs(LOGDIR, exist_ok=True)
-        cmd = [sys.executable, AICALL, "--incoming", "--max-turns", str(turns)]
+        tone = str(body.get("tone") or "auto")
+        cmd = [sys.executable, AICALL, "--incoming", "--max-turns", str(turns), "--tone", tone]
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, env=dict(os.environ, PYTHONUNBUFFERED="1"), bufsize=1)
         RUNS[rid] = {"proc": proc, "lines": deque(maxlen=800), "started": time.time(),
