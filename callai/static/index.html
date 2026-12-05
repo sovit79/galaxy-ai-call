@@ -156,8 +156,12 @@
 </div>
 
 <div class="card">
-  <label data-i18n="hist_label">최근 기록</label>
+  <div class="lblrow">
+    <label data-i18n="hist_label">최근 기록</label>
+    <button class="enh" id="savebtn" data-i18n="save_btn">지금 지시문·번호 저장</button>
+  </div>
   <div id="hist">-</div>
+  <div class="hint" style="margin:8px 0 0" data-i18n="hist_tap">항목을 누르면 그 지시문과 번호가 입력칸에 채워집니다.</div>
 </div>
 
 <div class="foot">
@@ -193,7 +197,7 @@ const I18N = {
     inc_hint: "전화가 오면 통화 화면에서 <b>텍스트 통화</b>만 누르면 된다. 그때부터 AI가 받아서 용건을 확인하고, 약속·금액은 확정하지 않고, 통화가 끝나면 요약을 여기 남긴다.",
     inbox_empty: "아직 받은 통화 기록이 없습니다.",
     log_label: "통화 내용", log_empty: "아직 통화 기록이 없습니다.",
-    hist_label: "최근 기록", hist_empty: "기록 없음",
+    hist_label: "최근 기록", hist_empty: "기록 없음", save_btn: "지금 저장", hist_tap: "항목을 누르면 그 지시문과 번호가 입력칸에 채워집니다.", saved_ok: "지시문·번호를 저장했습니다.", loaded_ok: "불러왔습니다 — 필요하면 고쳐 쓰세요.",
     off_title: "서버가 꺼져 있습니다",
     off_body: "이 앱은 Termux 안에서 도는 서버(127.0.0.1:8765)에 붙습니다. Termux를 열면 자동으로 켜지고, 5분마다 자동 재시작 점검이 걸려 있습니다.",
     off_termux: "Termux 열기", off_retry: "다시 확인",
@@ -223,7 +227,7 @@ const I18N = {
     inc_hint: "When a call comes in, just tap <b>Text Call</b> on the call screen. From then on the AI takes over, asks what they need, never confirms money or appointments, and leaves a summary here.",
     inbox_empty: "No incoming call yet.",
     log_label: "Call transcript", log_empty: "No call yet.",
-    hist_label: "Recent calls", hist_empty: "no records",
+    hist_label: "Recent calls", hist_empty: "no records", save_btn: "Save now", hist_tap: "Tap an entry to fill the prompt and number.", saved_ok: "Prompt and number saved.", loaded_ok: "Loaded — edit if you like.",
     off_title: "The server is off",
     off_body: "This app talks to a server inside Termux (127.0.0.1:8765). Opening Termux starts it, and a watchdog restarts it if it dies.",
     off_termux: "Open Termux", off_retry: "Check again",
@@ -253,7 +257,7 @@ const I18N = {
     inc_hint: "電話が来たら通話画面で <b>テキスト通話</b> を押すだけ。そこから AI が引き継ぎ、用件を確認し、約束や金額は確定せず、通話後に要約をここに残します。",
     inbox_empty: "着信の記録はまだありません。",
     log_label: "通話の内容", log_empty: "通話記録はまだありません。",
-    hist_label: "最近の記録", hist_empty: "記録なし",
+    hist_label: "最近の記録", hist_empty: "記録なし", save_btn: "今すぐ保存", hist_tap: "項目を押すと指示文と番号が入力欄に入ります。", saved_ok: "指示文と番号を保存しました。", loaded_ok: "読み込みました。必要なら修正してください。",
     off_title: "サーバーが停止しています",
     off_body: "このアプリは Termux 内のサーバー(127.0.0.1:8765)に接続します。Termux を開けば自動で起動し、5分ごとの監視で復帰します。",
     off_termux: "Termux を開く", off_retry: "再確認",
@@ -283,7 +287,7 @@ const I18N = {
     inc_hint: "有来电时,在通话界面点一下 <b>文本通话</b> 就行。此后 AI 接手,确认来意,不确认金额和约定,通话结束后在这里留下摘要。",
     inbox_empty: "还没有来电记录。",
     log_label: "通话内容", log_empty: "还没有通话记录。",
-    hist_label: "最近记录", hist_empty: "无记录",
+    hist_label: "最近记录", hist_empty: "无记录", save_btn: "立即保存", hist_tap: "点条目会把指令和号码填入输入框。", saved_ok: "已保存指令和号码。", loaded_ok: "已载入,可自行修改。",
     off_title: "服务器已关闭",
     off_body: "本应用连接 Termux 内的服务器(127.0.0.1:8765)。打开 Termux 会自动启动,并有每5分钟的自动重启检查。",
     off_termux: "打开 Termux", off_retry: "重新检查",
@@ -313,7 +317,7 @@ const I18N = {
     inc_hint: "Cuando entre una llamada, toca <b>Llamada de texto</b> en la pantalla de llamada. Desde ahí la IA se encarga, pregunta el motivo, no confirma dinero ni citas, y deja un resumen aquí.",
     inbox_empty: "Aún no hay llamadas entrantes.",
     log_label: "Transcripción", log_empty: "Aún no hay llamadas.",
-    hist_label: "Recientes", hist_empty: "sin registros",
+    hist_label: "Recientes", hist_empty: "sin registros", save_btn: "Guardar ahora", hist_tap: "Toca una entrada para rellenar la instrucción y el número.", saved_ok: "Instrucción y número guardados.", loaded_ok: "Cargado; edítalo si quieres.",
     off_title: "El servidor está apagado",
     off_body: "Esta app habla con un servidor dentro de Termux (127.0.0.1:8765). Al abrir Termux arranca solo y un vigilante lo reinicia si se cae.",
     off_termux: "Abrir Termux", off_retry: "Comprobar otra vez",
@@ -555,13 +559,45 @@ async function loadHistory() {
       const row = document.createElement("div");
       row.className = "hist";
       row.innerHTML = `<b>${it.number}</b> ${(it.goal || "").slice(0, 26)}…<span>${it.time.slice(5, 16)}</span>`;
+      row.style.cursor = "pointer";
+      row.onclick = () => {
+        if (it.goal) $("#goal").value = it.goal;
+        if (it.number && it.number !== "-") $("#number").value = it.number;
+        saveDraft();
+        status.textContent = t("loaded_ok");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      };
       box.appendChild(row);
     });
   } catch (e) {}
 }
 
+// ---- 지시문·번호 저장 (localStorage) ----
+function saveDraft() {
+  try {
+    localStorage.setItem("draft_goal", $("#goal").value);
+    localStorage.setItem("draft_number", $("#number").value);
+    localStorage.setItem("draft_tone", $("#tone").value);
+  } catch (e) {}
+}
+function loadDraft() {
+  try {
+    const g = localStorage.getItem("draft_goal"); if (g !== null) $("#goal").value = g;
+    const n = localStorage.getItem("draft_number"); if (n !== null) $("#number").value = n;
+    const t = localStorage.getItem("draft_tone"); if (t) $("#tone").value = t;
+  } catch (e) {}
+}
+["goal", "number", "tone"].forEach(id => {
+  const el = $("#" + id);
+  if (el) el.addEventListener("input", saveDraft);
+  if (el) el.addEventListener("change", saveDraft);
+});
+const SB = $("#savebtn");
+if (SB) SB.onclick = () => { saveDraft(); status.textContent = t("saved_ok"); };
+
 (async function init() {
   applyLang();
+  loadDraft();
   status.textContent = t("status_checking");
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
   try {
