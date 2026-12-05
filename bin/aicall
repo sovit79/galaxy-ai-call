@@ -398,11 +398,19 @@ def send(text):
         rish("input keyevent 66")
     time.sleep(1.2)
     head = text.strip()[:12]
-    for _ in range(5):
+    for attempt in range(6):
         ns2 = screen()
         empty = field_empty(by_rid(ns2, "text_call_message_edit_text"))
         if any(head and head in n["text"] for n in ns2 if n["rid"].endswith("local_message")) and empty:
             return True, "전송"
+        if attempt == 2:                      # 한 번 더: 칸을 다시 잡고 IME 액션 재시도
+            f2 = by_rid(ns2, "text_call_message_edit_text")
+            if f2:
+                tap(f2); time.sleep(0.6)
+                ime(True); time.sleep(0.4)
+                rish("am broadcast -a ADB_EDITOR_CODE --ei code 4")
+                time.sleep(0.8)
+                ime(False)
         time.sleep(1.0)
     return False, ("버튼없음" if not tapped else "전송 확인 실패")
 

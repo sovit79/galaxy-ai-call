@@ -103,6 +103,7 @@ def pump(rid, proc):
         with open(HIST, "a") as h:
             h.write(json.dumps({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "id": rid,
                                 "number": run["number"], "goal": run["goal"],
+                                "raw_goal": run.get("raw_goal", run["goal"]),
                                 "exit": code}, ensure_ascii=False) + "\n")
     except Exception:
         pass
@@ -248,7 +249,8 @@ class H(SimpleHTTPRequestHandler):
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, env=dict(os.environ, PYTHONUNBUFFERED="1"), bufsize=1)
         RUNS[rid] = {"proc": proc, "lines": deque(maxlen=800), "started": time.time(),
-                     "number": num, "goal": goal}
+                     "number": num, "goal": goal,
+                     "raw_goal": str(body.get("raw_goal") or goal)}
         threading.Thread(target=pump, args=(rid, proc), daemon=True).start()
         return self._json({"id": rid, "number": num, "ok": True})
 

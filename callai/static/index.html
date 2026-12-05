@@ -517,7 +517,8 @@ go.onclick = async () => {
     status.textContent = t("status_stopping");
     return;
   }
-  let goal = $("#goal").value.trim();
+  const rawGoal = $("#goal").value.trim();       // 다듬기 전 원문 (기록에 남긴다)
+  let goal = rawGoal;
   const number = $("#number").value.trim();
   if (!goal) { status.textContent = t("msg_goal_required"); return; }
   if (number.replace(/\D/g, "").length < 8) { status.textContent = t("msg_num"); return; }
@@ -531,7 +532,7 @@ go.onclick = async () => {
   try {
     r = await fetch("/api/start", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ goal, number, tone: $("#tone").value,
+      body: JSON.stringify({ goal, raw_goal: rawGoal, number, tone: $("#tone").value,
                              max_turns: parseInt($("#turns").value) })
     });
   } catch (e) {
@@ -558,10 +559,10 @@ async function loadHistory() {
     d.items.forEach(it => {
       const row = document.createElement("div");
       row.className = "hist";
-      row.innerHTML = `<b>${it.number}</b> ${(it.goal || "").slice(0, 26)}…<span>${it.time.slice(5, 16)}</span>`;
+      row.innerHTML = `<b>${it.number}</b> ${((it.raw_goal || it.goal) || "").slice(0, 26)}…<span>${it.time.slice(5, 16)}</span>`;
       row.style.cursor = "pointer";
       row.onclick = () => {
-        if (it.goal) $("#goal").value = it.goal;
+        if (it.raw_goal || it.goal) $("#goal").value = it.raw_goal || it.goal;
         if (it.number && it.number !== "-") $("#number").value = it.number;
         saveDraft();
         status.textContent = t("loaded_ok");
@@ -585,9 +586,9 @@ async function prefillFromHistory() {
   try {
     if (localStorage.getItem("draft_goal") || localStorage.getItem("draft_number")) return;
     const d = await (await fetch("/api/history", { cache: "no-store" })).json();
-    const it = (d.items || []).find(x => x.goal && x.number && x.number !== "-");
+    const it = (d.items || []).find(x => (x.raw_goal || x.goal) && x.number && x.number !== "-");
     if (!it) return;
-    if (it.goal) $("#goal").value = it.goal;
+    if (it.raw_goal || it.goal) $("#goal").value = it.raw_goal || it.goal;
     if (it.number) $("#number").value = it.number;
     saveDraft();
     status.textContent = t("loaded_ok");
