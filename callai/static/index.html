@@ -580,6 +580,20 @@ function saveDraft() {
     localStorage.setItem("draft_tone", $("#tone").value);
   } catch (e) {}
 }
+async function prefillFromHistory() {
+  // 저장된 초안이 없으면 서버 기록의 마지막 지시문·번호로 채운다
+  try {
+    if (localStorage.getItem("draft_goal") || localStorage.getItem("draft_number")) return;
+    const d = await (await fetch("/api/history", { cache: "no-store" })).json();
+    const it = (d.items || []).find(x => x.goal && x.number && x.number !== "-");
+    if (!it) return;
+    if (it.goal) $("#goal").value = it.goal;
+    if (it.number) $("#number").value = it.number;
+    saveDraft();
+    status.textContent = t("loaded_ok");
+  } catch (e) {}
+}
+
 function loadDraft() {
   try {
     const g = localStorage.getItem("draft_goal"); if (g !== null) $("#goal").value = g;
@@ -598,6 +612,7 @@ if (SB) SB.onclick = () => { saveDraft(); status.textContent = t("saved_ok"); };
 (async function init() {
   applyLang();
   loadDraft();
+  prefillFromHistory();
   status.textContent = t("status_checking");
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
   try {

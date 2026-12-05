@@ -1,4 +1,4 @@
-const C = "aicall-v8";
+const C = "aicall-v9";
 const SHELL = ["/", "/manifest.json", "/icon-192.png"];
 
 self.addEventListener("install", e => {
