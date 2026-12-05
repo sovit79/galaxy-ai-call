@@ -20,6 +20,16 @@ número.
 
 [English](README.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
+## Funciones
+
+- **Instrucción → llamada real**: una línea y un número; marca desde tu propia SIM.
+- **Puente con Llamada de texto de Samsung**: la voz del interlocutor se vuelve subtítulos y tu respuesta se lee en voz alta. Sin root ni VoIP.
+- **Control de registro**: informal / formal / automático (según la instrucción).
+- **Primera frase**: al llamar, expone el motivo; al recibir, pregunta «¿por qué llama?».
+- **También contesta entrantes**: activa el vigilante, toca Llamada de texto y recibe un resumen de 3 líneas.
+- **App (PWA)**: instrucción, número, registro, transcripción en vivo, historial reutilizable, guardado automático.
+- **Interfaz en 5 idiomas** (ko/en/ja/zh/es, sigue el idioma del sistema).
+
 ## Instalación (una línea)
 
 ```bash
