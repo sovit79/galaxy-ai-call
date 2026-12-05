@@ -99,6 +99,13 @@ Turn loop details that matter: the caption grows word by word, so the agent wait
 settle before answering; each bubble is answered once (keyed by side + y position); replies are one
 or two short sentences, because they are spoken aloud.
 
+## Opening line
+
+- **Outgoing**: the AI states its purpose first ("Hey, it's me — how have you been?"), never opens with
+  "go ahead, speak".
+- **Incoming** (answered as Text Call): right after the greeting it asks **"what are you calling about?"**
+- The incoming watcher only reacts to calls that actually **rang** — it no longer interferes with calls you place.
+
 ## Tone (반말 / 존댓말)
 
 Replies follow the prompt's register, and the register is now explicit:
