@@ -58,6 +58,11 @@
   .me   { color: #35e08a; }
   .sys  { color: #7d8b9a; }
   .err  { color: #ff7c8b; }
+  .hint { font-size: 12.5px; color: #8b99a8; line-height: 1.55; margin: 0 0 10px; }
+  .hint b { color: #cfe0ee; }
+  .ib { border-top: 1px solid #1c242f; padding: 10px 0 2px; font-size: 12.5px; color: #a9b7c6;
+        white-space: pre-wrap; line-height: 1.55; }
+  .ib b { display: block; color: #cdd9e5; font-size: 12px; margin-bottom: 4px; }
   .hist { font-size: 12.5px; color: #93a2b2; padding: 8px 2px; border-bottom: 1px solid #1c242f;
           display: flex; gap: 8px; }
   .hist b { color: #cdd9e5; font-weight: 600; }
@@ -112,6 +117,17 @@
 </div>
 
 <div class="card">
+  <div class="lblrow">
+    <label>받은 전화 AI 응대</label>
+    <span id="wdot" class="srv">● 꺼짐</span>
+  </div>
+  <p class="hint">전화가 오면 통화 화면에서 <b>텍스트 통화</b>만 누르면 된다. 그때부터 AI가 받아서
+     용건을 확인하고, 약속·금액은 확정하지 않고, 통화가 끝나면 요약을 여기 남긴다.</p>
+  <button class="go2" id="wbtn">켜기</button>
+  <div id="inbox"></div>
+</div>
+
+<div class="card">
   <label>통화 내용</label>
   <div id="log" class="sys">아직 통화 기록이 없습니다.</div>
 </div>
@@ -135,6 +151,39 @@ function setSrv(state) {                       // on / off / wait
   el.textContent = state === "on" ? "● 서버 연결됨" : state === "off" ? "● 서버 끊김" : "● 확인 중";
 }
 
+function setWatch(on) {
+  const b = $("#wbtn"), d = $("#wdot");
+  if (!b) return;
+  b.textContent = on ? "끄기" : "켜기";
+  b.classList.toggle("stop", on);
+  d.className = "srv " + (on ? "on" : "");
+  d.textContent = on ? "● 대기 중" : "● 꺼짐";
+}
+
+async function watchPoll() {
+  try {
+    const w = await (await fetch("/api/incoming/state", { cache: "no-store" })).json();
+    setWatch(!!w.running);
+  } catch (e) { setWatch(false); }
+}
+
+async function loadInbox() {
+  const box = $("#inbox");
+  if (!box) return;
+  try {
+    const d = await (await fetch("/api/inbox", { cache: "no-store" })).json();
+    box.innerHTML = "";
+    if (!d.items || !d.items.length) { box.innerHTML = '<div class="ib">아직 받은 통화 기록이 없습니다.</div>'; return; }
+    d.items.slice(0, 5).forEach(it => {
+      const el = document.createElement("div");
+      el.className = "ib";
+      el.innerHTML = "<b>" + it.name.replace(".md", "") + "</b>" +
+        (it.summary || "").replace(/&/g, "&amp;").replace(/</g, "&lt;");
+      box.appendChild(el);
+    });
+  } catch (e) {}
+}
+
 async function heartbeat() {
   try {
     const ctl = new AbortController();
@@ -144,6 +193,7 @@ async function heartbeat() {
     if (!r.ok) throw new Error("HTTP " + r.status);
     const d = await r.json();
     setSrv("on"); showOffline(false);
+    watchPoll();
     if (d.running && !curId) { curId = d.id; from = 0; setRunning(true);
       if (!timer) timer = setInterval(poll, 900); status.textContent = "통화 중 · " + d.number; }
     if (!d.running && curId && !timer) { curId = null; setRunning(false); }
@@ -232,6 +282,18 @@ async function enhance() {
 }
 $("#enh").onclick = enhance;
 
+$("#wbtn").onclick = async () => {
+  const on = $("#wbtn").classList.contains("stop");
+  try {
+    await fetch(on ? "/api/incoming/stop" : "/api/incoming/start", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ max_turns: 10 })
+    });
+  } catch (e) { status.textContent = "서버 연결 실패"; }
+  await watchPoll();
+  setTimeout(loadInbox, 800);
+};
+
 go.onclick = async () => {
   if (go.classList.contains("stop")) {
     await fetch("/api/stop", { method: "POST" });
@@ -296,6 +358,8 @@ async function loadHistory() {
     showOffline(true);                        // 서버 없음 — 캐시된 셸이 이 화면을 띄운다
   }
   heartbeat();
+  watchPoll();
+  loadInbox();
   hb = setInterval(heartbeat, 3000);
 })();
 </script>

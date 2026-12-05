@@ -30,7 +30,6 @@ def call(cmd, timeout=120):
             stderr=subprocess.DEVNULL,
             start_new_session=True,
         )
-        import time
         for _ in range(50):
             time.sleep(0.1)
             try:

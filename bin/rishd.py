@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Persistent rish daemon: keeps ONE `rish` process alive so each command costs ~ms
-instead of ~1000ms of JVM startup. Listens on a unix socket, one request at a time."""
+instead of ~1000ms of JVM startup. Unix socket, one request at a time.
+
+핵심: 바이너리 파이프(os.read)로 읽는다. TextIOWrapper + select 조합은 버퍼에 남은 데이터를
+놓쳐서 두 번째 명령부터 응답을 못 받는 사고가 난다. 타임아웃이 나면 rish 를 죽이고 데몬도
+종료한다(클라이언트가 다시 띄운다).
+"""
 import json
 import os
 import re
@@ -13,7 +18,7 @@ import time
 HOME = os.path.expanduser("~")
 SOCK_PATH = os.path.join(HOME, ".rishd.sock")
 RISH = os.path.join(HOME, "rish")
-MARK = re.compile(r"^__RC__(\d+)\s*$")
+MARK = re.compile(rb"__RC__(\d+)\r?\n")
 
 
 class Rish:
@@ -31,7 +36,6 @@ class Rish:
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             bufsize=0,
-            text=True,
             env={**os.environ, "RISH_PRESERVE_ENV": "0"},
         )
 
@@ -44,45 +48,52 @@ class Rish:
                 pass
         self.proc = None
 
+    def die(self):
+        self.kill()
+        try:
+            os.unlink(SOCK_PATH)
+        except OSError:
+            pass
+        os._exit(1)
+
     def run(self, cmd, timeout=45):
         with self.lock:
             self.start()
             try:
-                self.proc.stdin.write(cmd + "\n")
-                self.proc.stdin.write("echo __RC__$?\n")
+                self.proc.stdin.write((cmd + "\n").encode())
+                self.proc.stdin.write(b"echo __RC__$?\n")
                 self.proc.stdin.flush()
-            except (BrokenPipeError, ValueError):
+            except (BrokenPipeError, ValueError, OSError):
                 self.kill()
                 self.start()
                 return "", 1
-            out = []
+            fd = self.proc.stdout.fileno()
+            buf = b""
             deadline = time.time() + timeout
-            fd = self.proc.stdout
             while True:
                 remain = deadline - time.time()
                 if remain <= 0:
-                    # 멈춘 명령이 데몬 전체를 막지 않도록 rish 를 죽이고 새로 띄운다
-                    self.kill()
-                    try:
-                        os.unlink(SOCK_PATH)
-                    except OSError:
-                        pass
-                    os._exit(1)          # 데몬 종료 → 클라이언트가 새로 띄운다
+                    self.die()
                 try:
                     ready, _, _ = select.select([fd], [], [], min(remain, 1.0))
                 except Exception:
-                    self.kill(); self.start(); return "".join(out), 1
+                    self.die()
                 if not ready:
                     continue
-                line = fd.readline()
-                if line == "":
+                try:
+                    chunk = os.read(fd, 65536)
+                except OSError:
+                    self.die()
+                if not chunk:
                     self.kill()
                     self.start()
-                    return "".join(out), 1
-                m = MARK.match(line)
+                    return buf.decode("utf-8", "replace"), 1
+                buf += chunk
+                m = MARK.search(buf)
                 if m:
-                    return "".join(out), int(m.group(1))
-                out.append(line)
+                    out = buf[: m.start()].decode("utf-8", "replace")
+                    return out, int(m.group(1))
+
 
 def serve():
     rish = Rish()
@@ -102,7 +113,7 @@ def serve():
                     break
                 data += chunk
             req = json.loads(data.decode() or "{}")
-            out, rc = rish.run(req.get("cmd", ""), req.get("timeout", 120))
+            out, rc = rish.run(req.get("cmd", ""), req.get("timeout", 45))
             conn.sendall(json.dumps({"out": out, "rc": rc}).encode())
         except Exception as e:  # keep daemon alive
             try:

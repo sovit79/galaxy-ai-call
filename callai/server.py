@@ -28,6 +28,8 @@ DEFAULT_MODEL = "qwen3.8-flash"
 LOCK = threading.Lock()
 RUNS = {}
 ACTIVE = {"id": None}
+WATCH = {"id": None}
+INBOX = os.path.join(HOME, ".aicall", "inbox")
 
 
 def config():
@@ -93,6 +95,8 @@ def pump(rid, proc):
     with LOCK:
         if ACTIVE["id"] == rid:
             ACTIVE["id"] = None
+        if WATCH["id"] == rid:
+            WATCH["id"] = None
     try:
         with open(HIST, "a") as h:
             h.write(json.dumps({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "id": rid,
@@ -166,6 +170,26 @@ class H(SimpleHTTPRequestHandler):
                         except Exception:
                             pass
             return self._json({"items": list(reversed(out))})
+        if self.path.startswith("/api/incoming"):
+            rid = WATCH["id"]
+            run = RUNS.get(rid) if rid else None
+            return self._json({"running": bool(run), "id": rid or "",
+                               "total": len(run["lines"]) if run else 0})
+        if self.path.startswith("/api/inbox"):
+            items = []
+            if os.path.isdir(INBOX):
+                for name in sorted(os.listdir(INBOX), reverse=True)[:20]:
+                    if not name.endswith(".md"):
+                        continue
+                    try:
+                        txt = open(os.path.join(INBOX, name)).read()
+                    except Exception:
+                        continue
+                    summ = ""
+                    if "## 요약" in txt:
+                        summ = txt.split("## 요약", 1)[1].split("##", 1)[0].strip()
+                    items.append({"name": name, "summary": summ, "body": txt[:4000]})
+            return self._json({"items": items})
         if self.path == "/":
             self.path = "/index.html"
         return super().do_GET()
@@ -176,6 +200,10 @@ class H(SimpleHTTPRequestHandler):
             body = json.loads(self.rfile.read(n) or b"{}")
         except Exception:
             body = {}
+        if self.path.startswith("/api/incoming/start"):
+            return self._watch_start(body)
+        if self.path.startswith("/api/incoming/stop"):
+            return self._watch_stop()
         if self.path.startswith("/api/enhance"):
             return self._enhance(body)
         if self.path.startswith("/api/start"):
@@ -219,6 +247,34 @@ class H(SimpleHTTPRequestHandler):
                      "number": num, "goal": goal}
         threading.Thread(target=pump, args=(rid, proc), daemon=True).start()
         return self._json({"id": rid, "number": num, "ok": True})
+
+    def _watch_start(self, body):
+        if WATCH["id"]:
+            return self._json({"error": "이미 켜져 있습니다", "id": WATCH["id"]}, 409)
+        turns = max(2, min(int(body.get("max_turns") or 10), 30))
+        rid = "w" + time.strftime("%m%d-%H%M%S")
+        os.makedirs(LOGDIR, exist_ok=True)
+        cmd = [sys.executable, AICALL, "--incoming", "--max-turns", str(turns)]
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                text=True, env=dict(os.environ, PYTHONUNBUFFERED="1"), bufsize=1)
+        RUNS[rid] = {"proc": proc, "lines": deque(maxlen=800), "started": time.time(),
+                     "number": "-", "goal": "받은 전화 AI 응대"}
+        WATCH["id"] = rid
+        threading.Thread(target=pump, args=(rid, proc), daemon=True).start()
+        return self._json({"id": rid, "ok": True})
+
+    def _watch_stop(self):
+        rid = WATCH["id"]
+        if not rid:
+            return self._json({"ok": True, "note": "꺼져 있음"})
+        run = RUNS.get(rid)
+        if run:
+            try:
+                run["proc"].terminate()
+            except Exception:
+                pass
+        WATCH["id"] = None
+        return self._json({"ok": True, "id": rid})
 
     def _stop(self):
         rid = ACTIVE["id"]
