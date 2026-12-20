@@ -28,7 +28,9 @@ número.
 - **Primera frase**: al llamar, expone el motivo; al recibir, pregunta «¿por qué llama?».
 - **También contesta entrantes**: activa el vigilante, toca Llamada de texto y recibe un resumen de 3 líneas.
 - **App (PWA)**: instrucción, número, registro, transcripción en vivo, historial reutilizable, guardado automático.
-- **Interfaz en 5 idiomas** (ko/en/ja/zh/es, sigue el idioma del sistema).
+- **Interfaz en 5 idiomas** (ko/en/ja/zh/es, sigue el idioma del sistema), ajustes del modelo y prueba de conexión en la app.
+- **Idioma de la llamada** `--lang ko|en|ja|zh|es`; las llamadas salientes y entrantes dejan resumen en `~/.aicall/inbox`.
+- **Pruebas**: 38 tests de pytest + CI con GitHub Actions.
 
 ## Instalación (una línea)
 
@@ -64,6 +66,8 @@ aicall "pregunta cómo está y despídete" 01012345678
 aicall --probe 01012345678      # solo marca y cambia a Llamada de texto, luego cuelga
 aicall --doctor                 # comprobación del entorno
 aicall --dump                   # volcar los nodos de la pantalla actual
+aicall --lang en --tone casual "Ask how they are" 01012345678
+aicall --version
 ```
 
 Configuración en `~/.config/aicall/config.json` (`600`):
@@ -72,7 +76,7 @@ Configuración en `~/.config/aicall/config.json` (`600`):
 { "api_key": "sk-…", "base_url": "https://…/compatible-mode/v1", "model": "qwen3.8-flash" }
 ```
 
-Variables: `AICALL_API_KEY`, `AICALL_BASE_URL`, `AICALL_MODEL`, `AICALL_U2_URL`, `AICALL_PORT`
+Variables: `AICALL_API_KEY`, `AICALL_BASE_URL`, `AICALL_MODEL`, `AICALL_LANG`, `AICALL_U2_URL`, `AICALL_PORT`
 
 ## Cómo funciona
 

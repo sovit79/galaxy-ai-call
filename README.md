@@ -32,7 +32,12 @@ own SIM and your own number.
 - **App** (home-screen PWA): prompt + number + tone, live transcript, recent calls, tap an entry to reuse it,
   prompt/number auto-saved, server-status chip, offline card.
 - **5 UI languages** (ko/en/ja/zh/es, follows the system language) and 5 README translations.
-- **Self-healing**: `~/.bashrc` autostart, 5-minute watchdog, hung-shell recovery, access log.
+- **Settings in the app**: model, base URL and API key editable from the PWA, with a one-tap connection test.
+- **Call language** (`--lang ko|en|ja|zh|es`): the prompt, brief and summary follow the chosen language.
+- **Every call gets a summary**: outgoing and incoming transcripts are summarised into `~/.aicall/inbox`, and the full transcript is viewable in the app.
+- **Hardened local server**: Host/Origin checks, strict input validation, rid allow-list, log rotation.
+- **Self-healing**: `~/.bashrc` autostart, shipped watchdog (`bin/aicall-watchdog`) + crontab entry, hung-shell recovery, access log.
+- **Tested**: 38 unit/HTTP tests and a GitHub Actions CI workflow.
 
 ## Install (one line)
 
@@ -65,8 +70,10 @@ The web app talks to a server inside Termux, so a button *inside the app* cannot
 nothing to serve the page from). Three layers handle it instead:
 
 1. Opening Termux runs `aicall-server start` via `~/.bashrc` (added by the installer).
-2. A watchdog cron (`~/.hermes/scripts/aicall-watchdog.sh`, every 5 min) restarts it if it died,
-   and prints nothing while healthy.
+2. The installer copies `bin/aicall-watchdog` to `~/bin` and (when `crontab` exists) adds
+   `*/5 * * * * ~/bin/aicall-watchdog` to the Termux crontab. It restarts the server if it died and
+   stays silent while healthy. Cron needs the `cronie` package and a running `crond`
+   (`pkg install termux-services && sv-enable crond`).
 3. The PWA shell is cached, so opening it while the server is down shows a
    “서버가 꺼져 있습니다 / server is off” card with **Termux 열기** and **다시 확인** buttons.
 
@@ -86,16 +93,31 @@ aicall "안부를 물어보고 짧게 마무리해" 01012345678
 aicall --probe 01012345678      # dial + switch to Text Call, then hang up (no talking)
 aicall --doctor                 # environment check
 aicall --dump                   # dump current screen nodes
+aicall --incoming               # watch for incoming calls and answer them as Text Call
 aicall --max-turns 6 --model qwen3.8-flash "…" 010…
+aicall --tone casual --lang en "Ask how they are" 01012345678
+aicall --version
 ```
 
 Config lives in `~/.config/aicall/config.json` (`600`):
 
 ```json
-{ "api_key": "sk-…", "base_url": "https://…/compatible-mode/v1", "model": "qwen3.8-flash" }
+{ "api_key": "sk-…", "base_url": "https://…/compatible-mode/v1", "model": "qwen3.8-flash", "lang": "ko" }
 ```
 
-Env overrides: `AICALL_API_KEY`, `AICALL_BASE_URL`, `AICALL_MODEL`, `AICALL_U2_URL`, `AICALL_PORT`.
+The same three fields are editable from the app's **Model settings** card (the key is write-only and
+shown masked). Optional keys: `lang`, `owner_name`, `temperature`.
+
+Env overrides: `AICALL_API_KEY`, `AICALL_BASE_URL`, `AICALL_MODEL`, `AICALL_LANG`, `AICALL_U2_URL`, `AICALL_PORT`.
+
+## Security & privacy
+
+- The server binds `127.0.0.1` only and rejects requests whose `Host` or `Origin` is not the local
+  app origin (HTTP 403) — another web page open on the phone cannot dial or read transcripts.
+- POST bodies must be `application/json` and at most 64 KB; log ids are allow-listed against path traversal.
+- The API key lives in `~/.config/aicall/config.json` (mode `600`); the app only ever receives a masked hint.
+- Transcripts, summaries and logs stay on the phone in `~/.aicall/`. Outbound traffic goes only to the
+  LLM endpoint you configure (plus the APK downloads during install).
 
 ## How it works
 
@@ -180,6 +202,15 @@ dialer role change, and the Text Call toggle. Known limits: [docs/LIMITATIONS.md
 - The caller hears the Text Call announcement first (“안녕하세요. 텍스트 통화를 통해…”).
 - Phone-side UI automation: screen must be on, latency ~2–4 s per turn.
 - Don’t use it for spam, telemarketing or impersonation. It answers as an AI assistant when asked.
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -q        # parser/transcript logic + live HTTP contract tests
+```
+
+CI runs pytest, pyflakes and `bash -n` on every push (`.github/workflows/ci.yml`).
 
 ## Uninstall
 

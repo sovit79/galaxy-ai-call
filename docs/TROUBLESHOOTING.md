@@ -48,7 +48,8 @@ aicall --doctor
 ## 4. 앱이 "● 서버 끊김"
 
 서버는 Termux 안에서만 돈다(127.0.0.1:8765). Termux를 열면 `~/.bashrc`가 자동으로 켜고,
-5분짜리 watchdog 크론이 죽었는지 보고 살린다.
+설치 때 등록한 `~/bin/aicall-watchdog`(5분 cron)이 죽었는지 보고 살린다. cron은 `cronie` +
+`sv-enable crond`가 있어야 돈다. 수동 확인: `crontab -l | grep aicall-watchdog`.
 
 ```bash
 aicall-server status | start | stop | restart | log

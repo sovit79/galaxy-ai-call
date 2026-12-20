@@ -27,7 +27,9 @@
 - **开场白规则**:外拨先说自己的来意;来电则问「请问有什么事?」。
 - **来电也能应答**:开启监视,来电时点一下文本通话;结束后留下三行摘要。
 - **应用(主屏幕 PWA)**:指令、号码、语气、实时日志、点击历史复用、自动保存、服务器状态。
-- **界面 5 种语言**(韩/英/日/中/西,跟随系统语言)。
+- **界面 5 种语言**(韩/英/日/中/西,跟随系统语言),应用内模型设置与连接测试。
+- **通话语言** `--lang ko|en|ja|zh|es`;去电和来电的通话都会在 `~/.aicall/inbox` 生成摘要。
+- **测试**:38 个 pytest 测试 + GitHub Actions CI。
 
 ## 安装(一行)
 
@@ -64,6 +66,8 @@ aicall "问候一下他最近怎么样,简短结束" 01012345678
 aicall --probe 01012345678      # 只拨号并切换到文本通话,然后挂断
 aicall --doctor                 # 环境检查
 aicall --dump                   # 打印当前界面节点
+aicall --lang en --tone casual "Ask how they are" 01012345678
+aicall --version
 ```
 
 配置在 `~/.config/aicall/config.json`(`600`):
@@ -72,7 +76,7 @@ aicall --dump                   # 打印当前界面节点
 { "api_key": "sk-…", "base_url": "https://…/compatible-mode/v1", "model": "qwen3.8-flash" }
 ```
 
-环境变量:`AICALL_API_KEY`、`AICALL_BASE_URL`、`AICALL_MODEL`、`AICALL_U2_URL`、`AICALL_PORT`
+环境变量:`AICALL_API_KEY`、`AICALL_BASE_URL`、`AICALL_MODEL`、`AICALL_LANG`、`AICALL_U2_URL`、`AICALL_PORT`
 
 ## 工作原理
 

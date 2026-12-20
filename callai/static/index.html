@@ -24,7 +24,7 @@
   .sub { color: #7d8b9a; font-size: 12.5px; margin-bottom: 16px; }
   .card { background: #151b23; border: 1px solid #212a35; border-radius: 16px; padding: 14px; margin-bottom: 14px; }
   label { display: block; font-size: 12.5px; color: #93a2b2; margin: 0 0 6px 2px; }
-  textarea, input[type=tel], select {
+  textarea, input[type=tel], input[type=text], input[type=password], select {
     width: 100%; background: #0e141b; color: #e7edf3; border: 1px solid #263140;
     border-radius: 12px; padding: 12px; font-size: 15px; font-family: inherit; }
   textarea { min-height: 86px; resize: vertical; line-height: 1.45; }
@@ -66,6 +66,9 @@
   .ib { border-top: 1px solid #1c242f; padding: 10px 0 2px; font-size: 12.5px; color: #a9b7c6;
         white-space: pre-wrap; line-height: 1.55; }
   .ib b { display: block; color: #cdd9e5; font-size: 12px; margin-bottom: 4px; }
+  .ib-body { margin-top: 8px; padding: 8px 10px; background: #0a1017; border: 1px solid #1d2733;
+             border-radius: 8px; white-space: pre-wrap; max-height: 260px; overflow-y: auto;
+             color: #a9b7c6; }
   .hist { font-size: 12.5px; color: #93a2b2; padding: 8px 2px; border-bottom: 1px solid #1c242f;
           display: flex; gap: 8px; }
   .hist b { color: #cdd9e5; font-weight: 600; }
@@ -80,7 +83,7 @@
 <body>
 <div class="card off" id="offline" hidden>
   <b data-i18n="off_title">서버가 꺼져 있습니다</b>
-  <p data-i18n="off_body">이 앱은 Termux 안에서 도는 서버(127.0.0.1:8765)에 붙습니다. Termux를 열면 자동으로 켜지고, 5분마다 자동 재시작 점검이 걸려 있습니다.</p>
+  <p data-i18n="off_body">이 앱은 Termux 안에서 도는 서버(127.0.0.1:8765)에 붙습니다. Termux를 열면 자동으로 켜지고, cron watchdog을 켜 두면 죽었을 때 5분 안에 다시 켜집니다.</p>
   <a class="go2" href="intent://#Intent;component=com.termux/.app.TermuxActivity;end" data-i18n="off_termux">Termux 열기</a>
   <button class="go2 ghost" id="retry" data-i18n="off_retry">다시 확인</button>
 </div>
@@ -164,6 +167,33 @@
   <div class="hint" style="margin:8px 0 0" data-i18n="hist_tap">항목을 누르면 그 지시문과 번호가 입력칸에 채워집니다.</div>
 </div>
 
+<div class="card">
+  <div class="lblrow">
+    <label data-i18n="set_label">모델 설정</label>
+    <button class="enh" id="testbtn" data-i18n="set_test">연결 테스트</button>
+  </div>
+  <div class="row" style="margin-top:0">
+    <div>
+      <label data-i18n="set_model">모델</label>
+      <input id="set_model" type="text" placeholder="qwen3.8-flash">
+    </div>
+  </div>
+  <div class="row">
+    <div>
+      <label data-i18n="set_base">Base URL</label>
+      <input id="set_base" type="text" placeholder="https://…/compatible-mode/v1">
+    </div>
+  </div>
+  <div class="row">
+    <div>
+      <label data-i18n="set_key">API 키 (비우면 유지)</label>
+      <input id="set_key" type="password" autocomplete="off" placeholder="sk-…">
+    </div>
+  </div>
+  <button class="go2" id="savecfg" data-i18n="set_save">저장</button>
+  <div id="setmsg" class="hint" style="margin:8px 0 0"></div>
+</div>
+
 <div class="foot">
   <a href="https://github.com/sovit79" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
@@ -199,14 +229,18 @@ const I18N = {
     log_label: "통화 내용", log_empty: "아직 통화 기록이 없습니다.",
     hist_label: "최근 기록", hist_empty: "기록 없음", save_btn: "지금 저장", hist_tap: "항목을 누르면 그 지시문과 번호가 입력칸에 채워집니다.", saved_ok: "지시문·번호를 저장했습니다.", loaded_ok: "불러왔습니다 — 필요하면 고쳐 쓰세요.",
     off_title: "서버가 꺼져 있습니다",
-    off_body: "이 앱은 Termux 안에서 도는 서버(127.0.0.1:8765)에 붙습니다. Termux를 열면 자동으로 켜지고, 5분마다 자동 재시작 점검이 걸려 있습니다.",
+    off_body: "이 앱은 Termux 안에서 도는 서버(127.0.0.1:8765)에 붙습니다. Termux를 열면 자동으로 켜지고, cron watchdog을 켜 두면 죽었을 때 5분 안에 다시 켜집니다.",
     off_termux: "Termux 열기", off_retry: "다시 확인",
     msg_goal_first: "지시문을 먼저 적어 주세요", msg_goal_required: "지시문을 입력해 주세요",
     msg_num: "번호를 확인해 주세요", msg_enh_done: "지시문을 다듬었습니다. 필요하면 고쳐 쓰세요.",
     msg_enh_fail: "다듬기 실패", msg_no_reply: "다듬기 실패: 서버 응답 없음",
     msg_srv_fail: "서버에 연결하지 못했습니다 — Termux를 열어 주세요",
     msg_no_server: "아직 서버가 없습니다 — Termux를 열어 주세요",
-    msg_start_fail: "시작 실패", msg_srv_conn: "서버 연결 실패", msg_checking: "확인 중…"
+    msg_start_fail: "시작 실패", msg_srv_conn: "서버 연결 실패", msg_checking: "확인 중…",
+    watch_off: "감시 끄기", inbox_more: "전체 보기", inbox_close: "접기",
+    set_label: "모델 설정", set_test: "연결 테스트", set_model: "모델", set_base: "Base URL",
+    set_key: "API 키 (비우면 유지)", set_save: "저장", set_saved: "저장했습니다.",
+    set_testing: "테스트 중…", set_ok: "연결 성공", set_fail: "연결 실패"
   },
   en: {
     srv_on: "● server up", srv_off: "● server down", srv_wait: "● checking",
@@ -229,14 +263,18 @@ const I18N = {
     log_label: "Call transcript", log_empty: "No call yet.",
     hist_label: "Recent calls", hist_empty: "no records", save_btn: "Save now", hist_tap: "Tap an entry to fill the prompt and number.", saved_ok: "Prompt and number saved.", loaded_ok: "Loaded — edit if you like.",
     off_title: "The server is off",
-    off_body: "This app talks to a server inside Termux (127.0.0.1:8765). Opening Termux starts it, and a watchdog restarts it if it dies.",
+    off_body: "This app talks to a server inside Termux (127.0.0.1:8765). Opening Termux starts it, and the cron watchdog restarts it within 5 minutes if it dies.",
     off_termux: "Open Termux", off_retry: "Check again",
     msg_goal_first: "Write the prompt first", msg_goal_required: "Prompt is required",
     msg_num: "Check the number", msg_enh_done: "Prompt polished — edit it if you like.",
     msg_enh_fail: "polish failed", msg_no_reply: "polish failed: no response",
     msg_srv_fail: "Cannot reach the server — open Termux",
     msg_no_server: "Server not there yet — open Termux",
-    msg_start_fail: "start failed", msg_srv_conn: "server unreachable", msg_checking: "checking…"
+    msg_start_fail: "start failed", msg_srv_conn: "server unreachable", msg_checking: "checking…",
+    watch_off: "Stop watching", inbox_more: "Show all", inbox_close: "Hide",
+    set_label: "Model settings", set_test: "Test connection", set_model: "Model", set_base: "Base URL",
+    set_key: "API key (blank = keep)", set_save: "Save", set_saved: "Saved.",
+    set_testing: "testing…", set_ok: "Connection OK", set_fail: "Connection failed"
   },
   ja: {
     srv_on: "● サーバー接続", srv_off: "● サーバー停止", srv_wait: "● 確認中",
@@ -266,7 +304,11 @@ const I18N = {
     msg_enh_fail: "整えに失敗", msg_no_reply: "整えに失敗: 応答なし",
     msg_srv_fail: "サーバーに接続できません — Termux を開いてください",
     msg_no_server: "まだサーバーがありません — Termux を開いてください",
-    msg_start_fail: "開始に失敗", msg_srv_conn: "サーバー接続失敗", msg_checking: "確認中…"
+    msg_start_fail: "開始に失敗", msg_srv_conn: "サーバー接続失敗", msg_checking: "確認中…",
+    watch_off: "監視を止める", inbox_more: "全文を見る", inbox_close: "閉じる",
+    set_label: "モデル設定", set_test: "接続テスト", set_model: "モデル", set_base: "Base URL",
+    set_key: "API キー(空欄なら維持)", set_save: "保存", set_saved: "保存しました。",
+    set_testing: "テスト中…", set_ok: "接続成功", set_fail: "接続失敗"
   },
   zh: {
     srv_on: "● 服务器已连接", srv_off: "● 服务器断开", srv_wait: "● 检查中",
@@ -296,7 +338,11 @@ const I18N = {
     msg_enh_fail: "润色失败", msg_no_reply: "润色失败:无响应",
     msg_srv_fail: "无法连接服务器 — 请打开 Termux",
     msg_no_server: "还没有服务器 — 请打开 Termux",
-    msg_start_fail: "启动失败", msg_srv_conn: "服务器连接失败", msg_checking: "检查中…"
+    msg_start_fail: "启动失败", msg_srv_conn: "服务器连接失败", msg_checking: "检查中…",
+    watch_off: "停止监听", inbox_more: "查看全文", inbox_close: "收起",
+    set_label: "模型设置", set_test: "测试连接", set_model: "模型", set_base: "Base URL",
+    set_key: "API 密钥(留空则不变)", set_save: "保存", set_saved: "已保存。",
+    set_testing: "测试中…", set_ok: "连接成功", set_fail: "连接失败"
   },
   es: {
     srv_on: "● servidor activo", srv_off: "● servidor caído", srv_wait: "● comprobando",
@@ -326,7 +372,11 @@ const I18N = {
     msg_enh_fail: "error al pulir", msg_no_reply: "error al pulir: sin respuesta",
     msg_srv_fail: "No se puede conectar al servidor — abre Termux",
     msg_no_server: "Aún no hay servidor — abre Termux",
-    msg_start_fail: "error al iniciar", msg_srv_conn: "sin conexión al servidor", msg_checking: "comprobando…"
+    msg_start_fail: "error al iniciar", msg_srv_conn: "sin conexión al servidor", msg_checking: "comprobando…",
+    watch_off: "Dejar de escuchar", inbox_more: "Ver todo", inbox_close: "Ocultar",
+    set_label: "Ajustes del modelo", set_test: "Probar conexión", set_model: "Modelo", set_base: "URL base",
+    set_key: "Clave API (vacío = mantener)", set_save: "Guardar", set_saved: "Guardado.",
+    set_testing: "probando…", set_ok: "Conexión correcta", set_fail: "Conexión fallida"
   }
 };
 
@@ -371,7 +421,7 @@ function setWatch(on) {
   watchOn = on;
   const b = $("#wbtn"), d = $("#wdot");
   if (!b) return;
-  b.textContent = on ? t("stop") : t("inc_on");
+  b.textContent = on ? t("watch_off") : t("inc_on");
   b.classList.toggle("stop", on);
   d.className = "srv " + (on ? "on" : "");
   d.textContent = on ? t("inc_watch") : t("inc_off");
@@ -389,13 +439,27 @@ async function loadInbox() {
   if (!box) return;
   try {
     const d = await (await fetch("/api/inbox", { cache: "no-store" })).json();
-    box.innerHTML = "";
-    if (!d.items || !d.items.length) { box.innerHTML = '<div class="ib">' + t("inbox_empty") + "</div>"; return; }
+    box.textContent = "";
+    if (!d.items || !d.items.length) {
+      const e = document.createElement("div"); e.className = "ib"; e.textContent = t("inbox_empty");
+      box.appendChild(e); return;
+    }
     d.items.slice(0, 5).forEach(it => {
-      const el = document.createElement("div");
-      el.className = "ib";
-      el.innerHTML = "<b>" + it.name.replace(".md", "") + "</b>" +
-        (it.summary || "").replace(/&/g, "&amp;").replace(/</g, "&lt;");
+      const el = document.createElement("div"); el.className = "ib";
+      const b = document.createElement("b"); b.textContent = (it.name || "").replace(/\.md$/, "");
+      const s = document.createElement("div"); s.textContent = it.summary || "";
+      el.appendChild(b); el.appendChild(s);
+      if (it.body) {
+        const more = document.createElement("button"); more.className = "chip";
+        more.style.marginTop = "6px"; more.textContent = t("inbox_more");
+        more.onclick = () => {
+          const pre = el.querySelector(".ib-body");
+          if (pre) { pre.remove(); more.textContent = t("inbox_more"); return; }
+          const body = document.createElement("div"); body.className = "ib-body"; body.textContent = it.body;
+          el.appendChild(body); more.textContent = t("inbox_close");
+        };
+        el.appendChild(more);
+      }
       box.appendChild(el);
     });
   } catch (e) {}
@@ -453,21 +517,23 @@ function setRunning(on) {
 async function poll() {
   if (!curId) return;
   try {
-    const r = await fetch(`/api/log?id=${curId}&from=${from}`);
+    const r = await fetch(`/api/log?id=${encodeURIComponent(curId)}&from=${from}`, { cache: "no-store" });
     const d = await r.json();
     if (d.lines && d.lines.length) {
       if (log.dataset.init !== "1") { log.textContent = ""; log.dataset.init = "1"; }
       d.lines.forEach(render);
-      from = d.next;
     }
-    const s = await (await fetch("/api/state")).json();
+    if (typeof d.next === "number") from = d.next;
     if (!d.running) {
       clearInterval(timer); timer = null;
+      curId = null;
       setRunning(false);
-      status.textContent = t("status_hangup") + (d.exit === 0 ? "" : ` (exit=${d.exit})`);
-      loadHistory();
+      const ex = d.exit;
+      status.textContent = t("status_hangup") + (ex != null && ex !== 0 ? ` (exit=${ex})` : "");
+      loadHistory(); loadInbox(); watchPoll();
+      notifyDone(d);
     } else {
-      status.textContent = `${t("status_in_call")} · ${s.number} · ${from}${t("lines")}`;
+      status.textContent = `${t("status_in_call")} · ${d.number || ""} · ${from}${t("lines")}`;
     }
   } catch (e) {
     clearInterval(timer); timer = null; setRunning(false); showOffline(true);
@@ -482,7 +548,7 @@ async function enhance() {
   try {
     const r = await fetch("/api/enhance", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ goal, number: $("#number").value.trim() })
+      body: JSON.stringify({ goal, number: $("#number").value.trim(), lang: LANG })
     });
     const d = await r.json();
     if (!r.ok) { status.textContent = d.error || t("msg_enh_fail"); return null; }
@@ -504,7 +570,7 @@ $("#wbtn").onclick = async () => {
   try {
     await fetch(on ? "/api/incoming/stop" : "/api/incoming/start", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ max_turns: 10, tone: $("#tone").value })
+      body: JSON.stringify({ max_turns: 10, tone: $("#tone").value, lang: LANG })
     });
   } catch (e) { status.textContent = t("msg_srv_conn"); }
   await watchPoll();
@@ -522,6 +588,9 @@ go.onclick = async () => {
   const number = $("#number").value.trim();
   if (!goal) { status.textContent = t("msg_goal_required"); return; }
   if (number.replace(/\D/g, "").length < 8) { status.textContent = t("msg_num"); return; }
+  if ("Notification" in window && Notification.permission === "default") {
+    try { Notification.requestPermission().catch(() => {}); } catch (e) {}
+  }
   if ($("#autoenh").checked) {
     const better = await enhance();
     if (!better) return;
@@ -533,7 +602,7 @@ go.onclick = async () => {
     r = await fetch("/api/start", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ goal, raw_goal: rawGoal, number, tone: $("#tone").value,
-                             max_turns: parseInt($("#turns").value) })
+                             max_turns: parseInt($("#turns").value), lang: LANG })
     });
   } catch (e) {
     setSrv("off"); showOffline(true);
@@ -559,7 +628,11 @@ async function loadHistory() {
     d.items.forEach(it => {
       const row = document.createElement("div");
       row.className = "hist";
-      row.innerHTML = `<b>${it.number}</b> ${((it.raw_goal || it.goal) || "").slice(0, 26)}…<span>${it.time.slice(5, 16)}</span>`;
+      const hb = document.createElement("b"); hb.textContent = it.number || "";
+      row.appendChild(hb);
+      row.appendChild(document.createTextNode(" " + ((it.raw_goal || it.goal) || "").slice(0, 26) + "…"));
+      const hs = document.createElement("span"); hs.textContent = (it.time || "").slice(5, 16);
+      row.appendChild(hs);
       row.style.cursor = "pointer";
       row.onclick = () => {
         if (it.raw_goal || it.goal) $("#goal").value = it.raw_goal || it.goal;
@@ -610,10 +683,64 @@ function loadDraft() {
 const SB = $("#savebtn");
 if (SB) SB.onclick = () => { saveDraft(); status.textContent = t("saved_ok"); };
 
+function notifyDone(d) {
+  try {
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    const g = d.goal ? " — " + String(d.goal).slice(0, 60) : "";
+    new Notification("Galaxy AI Call", { body: t("status_hangup") + g });
+  } catch (e) {}
+}
+
+async function loadConfig() {
+  try {
+    const c = await (await fetch("/api/config", { cache: "no-store" })).json();
+    if (c.model) $("#set_model").value = c.model;
+    if (c.base_url) $("#set_base").value = c.base_url;
+    if (c.api_key_hint) $("#set_key").placeholder = c.api_key_hint;
+  } catch (e) {}
+}
+function cfgBody() {
+  const b = { model: $("#set_model").value.trim(), base_url: $("#set_base").value.trim() };
+  const k = $("#set_key").value.trim();
+  if (k) b.api_key = k;
+  return b;
+}
+const SC = $("#savecfg");
+if (SC) SC.onclick = async () => {
+  const msg = $("#setmsg");
+  try {
+    const r = await fetch("/api/config", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(cfgBody())
+    });
+    const d = await r.json();
+    if (!r.ok) { msg.textContent = d.error || t("set_fail"); return; }
+    $("#set_key").value = "";
+    if (d.api_key_hint) $("#set_key").placeholder = d.api_key_hint;
+    msg.textContent = t("set_saved");
+  } catch (e) { msg.textContent = t("msg_srv_fail"); }
+};
+const TB = $("#testbtn");
+if (TB) TB.onclick = async () => {
+  const msg = $("#setmsg");
+  TB.disabled = true; msg.textContent = t("set_testing");
+  try {
+    const r = await fetch("/api/test-llm", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(cfgBody())
+    });
+    const d = await r.json();
+    msg.textContent = d.ok ? (t("set_ok") + (d.model ? " · " + d.model : ""))
+                           : (t("set_fail") + ": " + (d.error || r.status));
+  } catch (e) { msg.textContent = t("set_fail"); }
+  finally { TB.disabled = false; }
+};
+
 (async function init() {
   applyLang();
   loadDraft();
   prefillFromHistory();
+  loadConfig();
   status.textContent = t("status_checking");
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
   try {

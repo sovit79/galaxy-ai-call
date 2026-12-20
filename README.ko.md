@@ -28,7 +28,12 @@ VoIP, Twilio 없이 내 SIM과 내 번호 그대로.
 - **받은 전화 응대**: 감시를 켜두고 벨이 울리면 '텍스트 통화'만 누르면 AI가 응대하고, 끝나면 3줄 요약(`~/.aicall/inbox`).
 - **앱(홈 화면 PWA)**: 지시문·번호·말투, 실시간 로그, 최근 기록(탭해서 재사용), 지시문/번호 자동 저장, 서버 상태 칩, 오프라인 카드.
 - **UI 5개 언어**(한/영/일/중/스, 시스템 언어 자동)와 README 5개 언어.
-- **자동 복구**: `~/.bashrc` 자동 시작, 5분 watchdog, 셸 멈춤 복구, 접근 로그.
+- **앱 설정 화면**: 모델·Base URL·API 키를 PWA에서 바꾸고 원터치로 연결 테스트.
+- **통화 언어**(`--lang ko|en|ja|zh|es`): 지시문·브리프·요약이 고른 언어를 따릅니다.
+- **모든 통화 요약**: 발신·수신 통화 기록을 모두 `~/.aicall/inbox`에 요약하고 앱에서 전체 기록을 펼쳐 봅니다.
+- **로컬 서버 강화**: Host/Origin 검증, 엄격한 입력 검증, rid 화이트리스트, 로그 회전.
+- **자동 복구**: `~/.bashrc` 자동 시작, `bin/aicall-watchdog`(설치 때 crontab 등록), 셸 멈춤 복구, 접근 로그.
+- **테스트**: 단위/HTTP 테스트 38개 + GitHub Actions CI.
 
 ## 설치 (한 줄)
 
@@ -61,8 +66,9 @@ curl -fsSL https://raw.githubusercontent.com/sovit79/galaxy-ai-call/main/install
 (페이지를 받아올 곳이 없음). 대신 세 겹으로 자동화해 뒀습니다.
 
 1. Termux를 열면 `~/.bashrc` 가 `aicall-server start` 를 실행 (설치 때 자동 추가)
-2. Hermes cron watch dog: 5분마다 확인해서 죽어 있으면 다시 켬
-   (`~/.hermes/scripts/aicall-watchdog.sh`, 살아 있으면 조용함)
+2. 설치 때 `bin/aicall-watchdog`을 `~/bin`에 복사하고 `crontab`이 있으면
+   `*/5 * * * * ~/bin/aicall-watchdog` 한 줄을 등록합니다. 죽어 있으면 다시 켜고, 살아 있으면 조용합니다.
+   (Termux cron은 `pkg install cronie termux-services` → `sv-enable crond` 필요)
 3. 앱에 캐시된 셸이 떠 있어서, 서버가 죽은 상태에서 열면 "서버가 꺼져 있습니다" 카드와
    **Termux 열기** / **다시 확인** 버튼이 나옴
 
@@ -82,17 +88,32 @@ aicall "안부를 물어보고 짧게 마무리해" 01012345678
 aicall --probe 01012345678      # 발신 + 텍스트통화 전환까지만 확인하고 끊기
 aicall --doctor                 # 환경 점검
 aicall --dump                   # 지금 화면 노드 덤프
+aicall --incoming               # 받은 전화를 텍스트 통화로 받아 AI 응대
 aicall --max-turns 6 --model qwen3.8-flash "…" 010…
+aicall --tone casual --lang en "Ask how they are" 01012345678
+aicall --version
 ```
 
 설정은 `~/.config/aicall/config.json` (`600`):
 
 ```json
-{ "api_key": "sk-…", "base_url": "https://…/compatible-mode/v1", "model": "qwen3.8-flash" }
+{ "api_key": "sk-…", "base_url": "https://…/compatible-mode/v1", "model": "qwen3.8-flash", "lang": "ko" }
 ```
 
-환경변수로 덮어쓸 수 있습니다: `AICALL_API_KEY`, `AICALL_BASE_URL`, `AICALL_MODEL`,
+앱의 **모델 설정** 카드에서 같은 세 값(모델·Base URL·API 키)을 바꾸고 연결을 테스트할 수 있습니다
+(키는 저장만 되고 화면에는 마스킹된 힌트만 보입니다). 선택 키: `lang`, `owner_name`, `temperature`.
+
+환경변수로 덮어쓸 수 있습니다: `AICALL_API_KEY`, `AICALL_BASE_URL`, `AICALL_MODEL`, `AICALL_LANG`,
 `AICALL_U2_URL`, `AICALL_PORT`.
+
+## 보안·개인정보
+
+- 서버는 `127.0.0.1`에만 바인드하고, `Host`/`Origin`이 로컬 앱 주소가 아니면 403으로 막습니다.
+  폰 브라우저에서 연 다른 웹페이지가 전화를 걸거나 통화 기록을 읽을 수 없습니다.
+- POST 본문은 `application/json`·64KB 이하만 받고, 로그 id는 경로 탈출을 막도록 화이트리스트로 검증합니다.
+- API 키는 `~/.config/aicall/config.json`(권한 600)에 있고 앱에는 마스킹된 힌트만 내려갑니다.
+- 통화 기록·요약·로그는 폰의 `~/.aicall/`에 남습니다. 밖으로 나가는 트래픽은 사용자가 설정한 LLM
+  엔드포인트(과 설치 시 APK 다운로드)뿐입니다.
 
 ## 동작 원리
 
@@ -172,6 +193,15 @@ Shizuku/rish, uiautomator2 서버, ADBKeyboard, 통화앱 역할 변경, 텍스�
 - 상대는 첫머리에 텍스트 통화 안내("안녕하세요. 텍스트 통화를 통해…")를 듣습니다.
 - 폰 화면을 조작하는 방식이라 화면이 켜져 있어야 하고, 턴당 2~4초 걸립니다.
 - 스팸·텔레마케팅·사칭에 쓰지 마세요. 물으면 AI 비서라고 밝힙니다.
+
+## 테스트
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -q        # 파서/대화 추적 로직 + 실제 HTTP 계약 테스트
+```
+
+푸시할 때마다 GitHub Actions가 pytest, pyflakes, `bash -n`을 돌립니다(`.github/workflows/ci.yml`).
 
 ## 제거
 

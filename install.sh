@@ -31,7 +31,9 @@ ASSUME_YES="${AICALL_YES:-0}"
 
 U2_APK="https://github.com/openatx/android-uiautomator-server/releases/download/2.4.0/app-uiautomator.apk"
 U2_TEST_APK="https://github.com/openatx/android-uiautomator-server/releases/download/2.4.0/app-uiautomator-test.apk"
-ADBKB_APK="https://github.com/senzhk/ADBKeyBoard/raw/master/ADBKeyboard.apk"
+ADBKB_COMMIT="8dd0b6924e45ac5565f77f13cf8e8eaf47dbb1b0"
+ADBKB_APK="https://raw.githubusercontent.com/senzhk/ADBKeyBoard/$ADBKB_COMMIT/ADBKeyboard.apk"
+ADBKB_SHA256="e698adea5633135a067b038f9a0cf41baa4de09888713a81593fb2b9682cdc59"
 
 info() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 ok()   { printf '  \033[1;32m✓\033[0m %s\n' "$*"; }
@@ -63,7 +65,7 @@ info "설치 위치: $DEST"
 rm -rf "$DEST"; mkdir -p "$DEST"
 cp -R "$SRC/bin" "$SRC/callai" "$SRC/docs" "$DEST/"
 [ -f "$SRC/README.md" ] && cp "$SRC/README.md" "$SRC/LICENSE" "$DEST/" 2>/dev/null
-chmod 755 "$DEST/bin/aicall" "$DEST/bin/aicall-server" "$DEST/bin/rishx"
+chmod 755 "$DEST/bin/aicall" "$DEST/bin/aicall-server" "$DEST/bin/aicall-watchdog" "$DEST/bin/rishx"
 
 mkdir -p "$BINDIR" "$HBIN" "$CONFDIR" "$HOME/.aicall"
 ln -sf "$DEST/bin/aicall"        "$BINDIR/aicall"
@@ -72,7 +74,8 @@ ln -sf "$DEST/bin/aicall"        "$HBIN/aicall"
 ln -sf "$DEST/bin/aicall-server" "$HBIN/aicall-server"
 cp -f "$DEST/bin/rishx"    "$HBIN/rishx"
 cp -f "$DEST/bin/rishd.py" "$HBIN/rishd.py"
-chmod 755 "$HBIN/rishx" "$HBIN/rishd.py"
+cp -f "$DEST/bin/aicall-watchdog" "$HBIN/aicall-watchdog"
+chmod 755 "$HBIN/rishx" "$HBIN/rishd.py" "$HBIN/aicall-watchdog"
 ok "aicall, aicall-server 설치 (rishx/rishd 도우미 포함)"
 
 # ---------------------------------------------------------------- 2. API 키
@@ -83,7 +86,8 @@ if [ -z "$KEY" ] && [ -f "$HOME/.claude/settings.json" ]; then
 fi
 if [ -z "$KEY" ]; then
   printf '  API 키 (OpenAI 호환, 예: Alibaba Token Plan sk-sp-…): '
-  read -r KEY || true
+  read -rs KEY || true
+  printf '\n'
 fi
 python3 - "$CONFDIR/config.json" "$KEY" "$BASE_URL" "$MODEL" <<'PY'
 import json, os, sys
@@ -128,8 +132,12 @@ if sh_is_shell; then
   if ask "ADBKeyboard APK 를 설치할까요? (한국어 타이핑에 필요)"; then
     info "ADBKeyboard 설치"
     sz=$(curl -fL -sS -o "$TMP/ADBKeyboard.apk" -w '%{size_download}' "$ADBKB_APK" || echo 0)
-    if [ "${sz:-0}" -gt 5000 ]; then
+    got=""
+    command -v sha256sum >/dev/null 2>&1 && got=$(sha256sum "$TMP/ADBKeyboard.apk" 2>/dev/null | awk '{print $1}')
+    if [ "${sz:-0}" -gt 5000 ] && { [ -z "$got" ] || [ "$got" = "$ADBKB_SHA256" ]; }; then
       cat "$TMP/ADBKeyboard.apk" | "$HOME/rish" -c "pm install -r -S $sz" 2>&1 | tail -1
+    elif [ -n "$got" ] && [ "$got" != "$ADBKB_SHA256" ]; then
+      warn "ADBKeyboard 체크섬 불일치 — 설치를 건너뜁니다"
     else
       warn "ADBKeyboard 다운로드 실패"
     fi
@@ -159,6 +167,21 @@ if ! grep -qs "aicall autostart" "$HOME/.bashrc" 2>/dev/null; then
 else
   ok "자동 시작 이미 설정됨"
 fi
+info "watchdog (서버 감시)"
+if command -v crontab >/dev/null 2>&1; then
+  if crontab -l 2>/dev/null | grep -q "aicall-watchdog"; then
+    ok "crontab 에 watchdog 이미 등록됨"
+  else
+    ( crontab -l 2>/dev/null; echo "*/5 * * * * $HBIN/aicall-watchdog >/dev/null 2>&1" ) | crontab - 2>/dev/null \
+      && ok "crontab: 5분마다 watchdog 실행" \
+      || warn "crontab 등록 실패 — 수동으로: */5 * * * * $HBIN/aicall-watchdog"
+  fi
+  pgrep -f crond >/dev/null 2>&1 || warn "crond 가 실행 중이 아닙니다: pkg install termux-services && sv-enable crond"
+else
+  warn "crontab 이 없습니다 — watchdog 은 수동 실행: $HBIN/aicall-watchdog"
+  echo "     5분마다 자동 실행: pkg install cronie termux-services → sv-enable crond → crontab -e"
+fi
+
 "$BINDIR/aicall-server" start >/dev/null 2>&1 || true
 
 # ---------------------------------------------------------------- 마무리

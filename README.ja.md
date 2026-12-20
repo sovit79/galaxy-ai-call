@@ -27,7 +27,9 @@
 - **最初の一言**: 発信は用件を先に、着信は「どういったご用件ですか?」と聞く。
 - **着信にも応答**: 監視を入れておき、着信時にテキスト通話を押すだけ。通話後に3行の要約。
 - **アプリ(ホーム画面 PWA)**: 指示文・番号・話し方、リアルタイムログ、履歴タップで再利用、自動保存、サーバー状態表示。
-- **UI 5言語**(韓/英/日/中/西、システム言語に追従)。
+- **UI 5言語**(韓/英/日/中/西、システム言語に追従)、アプリ内のモデル設定と接続テスト。
+- **通話言語** `--lang ko|en|ja|zh|es`、発信・着信どちらの通話も要約を `~/.aicall/inbox` に保存。
+- **テスト**: pytest 38件 + GitHub Actions CI。
 
 ## インストール(1 行)
 
@@ -64,6 +66,8 @@ aicall "安否を聞いて短く締めて" 01012345678
 aicall --probe 01012345678      # 発信 + テキスト通話切替まで確認して終了
 aicall --doctor                 # 環境チェック
 aicall --dump                   # 現在の画面ノードをダンプ
+aicall --lang en --tone casual "Ask how they are" 01012345678
+aicall --version
 ```
 
 設定は `~/.config/aicall/config.json`(`600`):
@@ -72,7 +76,7 @@ aicall --dump                   # 現在の画面ノードをダンプ
 { "api_key": "sk-…", "base_url": "https://…/compatible-mode/v1", "model": "qwen3.8-flash" }
 ```
 
-環境変数: `AICALL_API_KEY`, `AICALL_BASE_URL`, `AICALL_MODEL`, `AICALL_U2_URL`, `AICALL_PORT`
+環境変数: `AICALL_API_KEY`, `AICALL_BASE_URL`, `AICALL_MODEL`, `AICALL_LANG`, `AICALL_U2_URL`, `AICALL_PORT`
 
 ## 仕組み
 

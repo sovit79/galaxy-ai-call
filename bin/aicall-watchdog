@@ -1,0 +1,16 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# aicall-watchdog — 웹앱 서버가 죽었으면 다시 켠다. 살아 있으면 조용하다.
+# Termux cron 예:  */5 * * * * ~/bin/aicall-watchdog >/dev/null 2>&1
+set -u
+HOME="${HOME:-/data/data/com.termux/files/home}"
+DEST="${AICALL_HOME:-$HOME/.local/share/aicall}"
+PORT="${AICALL_PORT:-8765}"
+LOG="$HOME/.aicall/watchdog.log"
+if curl -fsS -m 3 "http://127.0.0.1:$PORT/api/state" >/dev/null 2>&1; then
+  exit 0
+fi
+if [ -x "$DEST/bin/aicall-server" ]; then
+  "$DEST/bin/aicall-server" start >/dev/null 2>&1
+  mkdir -p "$HOME/.aicall"
+  echo "$(date '+%Y-%m-%d %H:%M:%S') watchdog: restarted (port $PORT)" >> "$LOG" 2>/dev/null || true
+fi

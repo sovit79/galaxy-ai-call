@@ -11,7 +11,9 @@
   aicall --doctor                # 환경 점검
   aicall --dump                  # 지금 화면 노드 덤프
   aicall --probe 0212345678      # 통화 붙여서 텍스트통화 화면만 확인
-옵션: --max-turns N(기본 10)  --model M  --keep(끝나도 끊지 않음)  --no-enhance
+  aicall --incoming              # 받은 전화 응대 감시
+옵션: --max-turns N(기본 10)  --model M  --tone auto|polite|casual
+      --lang ko|en|ja|zh|es(통화 언어, 기본 ko)  --keep(끝나도 끊지 않음)  --version
 """
 import base64
 import json
@@ -30,6 +32,18 @@ LOG_DIR = os.path.join(HOME, ".aicall")
 
 DEFAULT_BASE = "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1"
 DEFAULT_MODEL = "qwen3.8-flash"
+VERSION = "1.2.0"
+DEFAULT_LANG = "ko"
+LANGS = ("ko", "en", "ja", "zh", "es")
+# 통화 언어 규칙 — 프롬프트는 한국어로 쓰되, 모델이 말할 언어를 지정한다
+LANG_RULE = {
+    "ko": "",
+    "en": "언어: 상대가 어떤 언어로 말하든 모든 답변을 영어(English)로 말한다. ",
+    "ja": "언어: 모든 답변을 일본어로 말한다. ",
+    "zh": "언어: 모든 답변을 중국어(간체)로 말한다. ",
+    "es": "언어: todas las respuestas deben ser en español. ",
+}
+INCOMING_OPENER = "네, 말씀하세요."
 
 # 텍스트통화 화면에서 우리가 쓰는 노드들 (shell 덤프 폴백에서도 이 rid 만 긁는다)
 WANT_IDS = ("local_message", "remote_message", "text_call_message_edit_text",
@@ -39,7 +53,7 @@ WANT_IDS = ("local_message", "remote_message", "text_call_message_edit_text",
 # ------------------------------------------------------------------ 설정
 def config():
     c = {"base_url": DEFAULT_BASE, "model": DEFAULT_MODEL, "api_key": "",
-         "u2_url": "http://127.0.0.1:9008/jsonrpc/0"}
+         "u2_url": "http://127.0.0.1:9008/jsonrpc/0", "lang": DEFAULT_LANG}
     if os.path.exists(CONF_PATH):
         try:
             c.update(json.load(open(CONF_PATH)))
@@ -107,6 +121,7 @@ def rpc(method, params=None, timeout=20):
 
 U2_OK = None
 opt_tone = ["auto"]
+opt_lang = [DEFAULT_LANG]
 SCREEN = None
 
 
@@ -354,25 +369,62 @@ def to_text_call(timeout=25):
     return False
 
 
-def bubbles(ns=None):
-    """{(side, y1): text}. me=우리(local_message), them=상대(remote_message)."""
+def bubble_list(ns=None):
+    """화면의 말풍선을 위→아래 순서로: [{"side": "me"|"them", "text": ..., "y": ...}]."""
     ns = ns or screen()
-    out = {}
+    out = []
     for n in ns:
         rid = n["rid"].split("/")[-1]
-        if rid not in ("local_message", "remote_message") or not n["text"]:
+        if rid not in ("local_message", "remote_message") or not (n["text"] or "").strip():
             continue
-        out[("me" if rid == "local_message" else "them", n["y1"])] = n["text"]
+        out.append({"side": "me" if rid == "local_message" else "them",
+                    "text": n["text"].strip(), "y": n["y1"]})
+    out.sort(key=lambda b: b["y"])
     return out
 
 
-def newest_remote(state):
-    rem = [(y, t) for (s, y), t in state.items() if s == "them"]
-    return max(rem) if rem else (None, None)
+def remote_texts(items):
+    return [b["text"] for b in items if b["side"] == "them"]
+
+
+class Transcript:
+    """상대 말풍선을 '텍스트 순서'로 누적 추적한다.
+    화면 좌표(y)는 대화가 스크롤되면 바뀌므로, 현재 화면 목록과 지금까지 본 목록의
+    겹치는 접미/접두를 맞춰 새로 나타난 말풍선만 돌려준다(같은 말에 두 번 답하지 않음)."""
+    MAX = 200
+
+    def __init__(self):
+        self.remote = []
+
+    def merge(self, texts):
+        texts = [t.strip() for t in texts if t and t.strip()]
+        if not texts:
+            return []
+        if not self.remote:
+            self.remote = list(texts[-self.MAX:])
+            return list(texts)
+        k = min(len(self.remote), len(texts))
+        while k > 0 and self.remote[-k:] != texts[:k]:
+            k -= 1
+        if k == 0:                       # 겹침이 없으면(화면 초기화/놓침) 최신 한 줄만 응답
+            self.remote = list(texts[-self.MAX:])
+            return [texts[-1]]
+        new = texts[k:]
+        self.remote = (self.remote + new)[-self.MAX:]
+        return new
 
 
 def send(text):
-    """입력 → (전송버튼/오른쪽 가장자리/엔터 순서로) 전송 → 화면에서 확인."""
+    """입력 → (전송버튼/오른쪽 가장자리/엔터 순서로) 전송 → 화면에서 확인.
+    실패·예외가 나도 원래 키보드(IME)로 반드시 되돌린다."""
+    try:
+        return _send(text)
+    finally:
+        time.sleep(0.1)
+        ime(False)
+
+
+def _send(text):
     fld = None
     for _ in range(8):
         fld = by_rid(screen(), "text_call_message_edit_text")
@@ -388,13 +440,12 @@ def send(text):
     for _ in range(2):
         rish("input keyevent " + " ".join(["67"] * 30)); time.sleep(0.25)
     type_text(text); time.sleep(1.2)
-    cur = by_rid(screen(), "text_call_message_edit_text")
+    cur = by_rid(screen(), "text_call_message_edit_text") or fld
     if field_empty(cur):
-        m_tap(cur or fld); time.sleep(0.7)
+        m_tap(cur); time.sleep(0.7)
         type_text(text); time.sleep(1.3)
-        cur = by_rid(screen(), "text_call_message_edit_text")
+        cur = by_rid(screen(), "text_call_message_edit_text") or cur
     if field_empty(cur):
-        ime(False)
         return False, "입력 실패"
 
     head = text.strip()[:10]
@@ -409,21 +460,20 @@ def send(text):
     if btn:
         m_tap(btn)
     else:                                   # 2) 입력줄 오른쪽 끝 (전송 아이콘 자리)
-        m_tap_xy(cur["x2"] - 48, cur["y"] if cur else 2156)
+        m_tap_xy(cur["x2"] - 48, cur["y"])
     time.sleep(1.3)
     if sent():
-        ime(False); return True, "전송"
+        return True, "전송"
     # 3) 엔터
     rish("input keyevent 66"); time.sleep(1.2)
     if sent():
-        ime(False); return True, "전송(엔터)"
+        return True, "전송(엔터)"
     # 4) 한 번 더: 오른쪽 끝 탭
     cur2 = by_rid(screen(), "text_call_message_edit_text")
     if cur2 and not field_empty(cur2):
         m_tap_xy(cur2["x2"] - 48, cur2["y"]); time.sleep(1.4)
         if sent():
-            ime(False); return True, "전송(재시도)"
-    ime(False)
+            return True, "전송(재시도)"
     return False, "전송 실패"
 
 def end_call():
@@ -435,21 +485,36 @@ def end_call():
 
 
 # ------------------------------------------------------------------ 두뇌
-def qwen(messages, model=None, timeout=45, max_tokens=300):
-    body = json.dumps({"model": model or CFG["model"], "messages": messages,
-                       "max_tokens": max_tokens, "enable_thinking": False}).encode()
-    req = urllib.request.Request(CFG["base_url"].rstrip("/") + "/chat/completions",
-                                 data=body,
-                                 headers={"Authorization": "Bearer " + CFG["api_key"],
-                                          "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        d = json.loads(r.read().decode("utf-8", "replace"))
-    return (d["choices"][0]["message"].get("content") or "").strip()
+def qwen(messages, model=None, timeout=45, max_tokens=300, retries=3):
+    """OpenAI 호환 chat 호출. 429/5xx·네트워크 오류는 짧게 백오프하며 재시도한다."""
+    data = {"model": model or CFG["model"], "messages": messages,
+            "max_tokens": max_tokens, "enable_thinking": False}
+    if CFG.get("temperature") is not None:
+        data["temperature"] = float(CFG["temperature"])
+    body = json.dumps(data).encode()
+    last = None
+    for attempt in range(max(1, retries)):
+        try:
+            req = urllib.request.Request(CFG["base_url"].rstrip("/") + "/chat/completions",
+                                         data=body,
+                                         headers={"Authorization": "Bearer " + CFG["api_key"],
+                                                  "Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                d = json.loads(r.read().decode("utf-8", "replace"))
+            return (d["choices"][0]["message"].get("content") or "").strip()
+        except Exception as e:                     # noqa: BLE001 — 재시도/중단 판단용
+            last = e
+            if getattr(e, "code", None) in (400, 401, 403):
+                break
+            if attempt + 1 < retries:
+                time.sleep(1.0 + attempt)
+    raise last
 
 
 # ------------------------------------------------------------------ doctor
 def doctor():
     ok = True
+    print("  aicall v" + VERSION + "  ·  model=" + CFG["model"] + "  ·  lang=" + opt_lang[0])
 
     def chk(name, cond, hint=""):
         nonlocal ok
@@ -472,6 +537,12 @@ def doctor():
     chk("Bixby 텍스트 통화 설치", tc.strip() not in ("", "0"), "Galaxy(One UI) 기기에서만 지원")
     chk("ADBKeyboard", "com.android.adbkeyboard" in rish("pm list packages | grep adbkeyboard"),
         "한국어 입력용: https://github.com/senzhk/ADBKeyBoard (APK 설치)")
+    if CFG["api_key"]:
+        try:
+            qwen([{"role": "user", "content": "ping"}], max_tokens=5, timeout=20, retries=1)
+            chk("LLM 연결 (" + CFG["model"] + ")", True)
+        except Exception as e:
+            chk("LLM 연결 (" + CFG["model"] + ")", False, str(e)[:200])
     print(("  ok   " if u2_available() else "  warn ") + "uiautomator2 서버(빠른 화면 읽기, 없으면 느린 폴백)")
     print("\n" + ("모든 점검 통과" if ok else "실패 항목을 고친 뒤 다시 실행"))
     return 0 if ok else 3
@@ -514,7 +585,7 @@ def tone_rule(tone):
 INCOMING_PROMPT = (
     "너는 KJ님을 대신해 '받은 전화'를 응대하는 한국어 AI 비서다. 네 문장은 상대에게 그대로 음성으로 읽힌다.\n"
     "중요: 삼성 텍스트통화 인사말이 이미 'AI 비서'라고 소개했다. 자기소개·인사말을 다시 하지 마라.\n"
-    "이미 '여보세요? 어떤 일로 전화하셨어요?'라고 말했다. 그 문장을 반복하지 말고 상대의 용건에 바로 반응해라.\n"
+    "이미 '네, 말씀하세요.'라고 말했다. 인사말을 반복하지 말고 상대의 용건에 바로 반응해라.\n"
     "이후: 상대가 말하는 즉시 반응한다. 한 번에 한 문장, 40자 이내. 같은 말 반복 금지.\n"
     "역할: 용건·연락처·급한 정도만 확인한다. 약속·금액·개인정보는 확정하지 말고 "
     "'확인해서 전달드리겠습니다'로 답한다. 모르면 추측하지 말고 되묻는다.\n"
@@ -522,15 +593,24 @@ INCOMING_PROMPT = (
 )
 
 
+def trim_history(hist, keep=14):
+    """시스템 프롬프트 + 최근 keep개 대화만 남긴다(컨텍스트 폭주 방지)."""
+    if len(hist) <= keep + 1:
+        return list(hist)
+    return [hist[0]] + hist[-keep:]
+
+
 def converse(goal="", model=None, max_turns=10, mode="outgoing"):
     """텍스트통화 화면이 떠 있는 상태에서 대화를 진행하고 transcript 를 돌려준다."""
     tone = resolve_tone(opt_tone[0] if opt_tone else "auto", goal)
+    lang_rule = LANG_RULE.get(opt_lang[0], "")
+    owner = CFG.get("owner_name") or "KJ님"
     if mode == "incoming":
-        sys_prompt = INCOMING_PROMPT + "\n" + tone_rule(tone)
+        sys_prompt = INCOMING_PROMPT.replace("KJ님", owner) + "\n" + tone_rule(tone)
     else:
         sys_prompt = (
             "너는 실제 전화 통화를 대신 하는 한국어 비서다. 네가 쓴 문장은 상대에게 그대로 음성으로 읽힌다.\n"
-            "말투: 실제 사람이 전화에서 말하듯 짧고 자연스럽게. 한 번에 한두 문장, 45자 이내. "
+            "화법: 실제 사람이 전화에서 말하듯 짧고 자연스럽게. 한 번에 한두 문장, 45자 이내. "
             "딱딱한 보고체('확인했습니다', '안내드립니다') 대신 대화체를 써라.\n"
             "금지: 같은 문장 반복. 방금 한 말을 또 하지 말고 상대의 새 말에 반응해라. "
             "이미 물어본 것을 다시 묻지 마라.\n"
@@ -545,72 +625,92 @@ def converse(goal="", model=None, max_turns=10, mode="outgoing"):
             "말투 규칙: " + tone_rule(tone) + "\n"
             f"목표: {goal or '상대의 용건을 듣고 알맞게 응대한다'}"
         )
+    if lang_rule:
+        sys_prompt += "\n" + lang_rule
     hist = [{"role": "system", "content": sys_prompt}]
-    handled, last, stable_since, turns = set(), None, None, 0
-    recent_replies = []            # 같은 말을 두 번 보내지 않기 위한 기록
+    tr = Transcript()
+    pending = []                       # 새 상대 발화 — 응답 성공 후 hist 에 커밋
+    last_texts, stable_since = None, 0.0
+    last_activity = time.time()
+    nudged, turns = False, 0
+    recent_replies = []                # 같은 말을 두 번 보내지 않기 위한 기록
     print("[대화] 시작", flush=True)
     if mode == "incoming":
-        ok, how = send("네, 말씀하세요.")          # 인사말 뒤 바로 촉구 (LLM 왕복 없이 즉답)
-        hist.append({"role": "assistant", "content": OPENER})
-        print("   AI > 네, 말씀하세요.  (" + how + ")", flush=True)
-    t0 = time.time()
+        _ok, how = send(INCOMING_OPENER)         # 인사말 뒤 바로 촉구 (LLM 왕복 없이 즉답)
+        hist.append({"role": "assistant", "content": INCOMING_OPENER})
+        last_activity = time.time()
+        print("   AI > " + INCOMING_OPENER + "  (" + how + ")", flush=True)
     while turns < max_turns:
         if call_state() == 0:
             print("   상대가 끊음/통화 종료", flush=True)
             break
         try:
-            st = bubbles()
+            items = bubble_list()
         except Exception as e:
             print("   화면 읽기 실패:", e, flush=True)
             time.sleep(2)
             continue
-        key_now, text_now = newest_remote(st)
-        if key_now is None:
-            if time.time() - t0 > 6:
-                hist.append({"role": "user", "content": "상대: (아직 말이 없음. 먼저 인사해)"})
-                key_now, text_now = ("greet", 0), "(상대 침묵)"
-            else:
-                time.sleep(0.8)
-                continue
-        if key_now != last:
-            last, stable_since = key_now, time.time()
-            time.sleep(0.8)
-            continue
-        if key_now in handled:
-            time.sleep(1.5)
-            continue
-        if time.time() - stable_since < 1.0:
+        texts = remote_texts(items)
+        now = time.time()
+        if texts != last_texts:
+            last_texts, stable_since = texts, now
             time.sleep(0.6)
             continue
-        handled.add(key_now)
-        for (side, y), t in sorted(st.items(), key=lambda kv: kv[0][1]):
-            if side == "them":
-                hist.append({"role": "user", "content": "상대: " + t})
-        print(f"   상대 > {text_now[:90]}", flush=True)
+        new = []
+        if now - stable_since >= 1.2:            # 자막이 더 늘지 않을 때까지 기다린다
+            new = tr.merge(texts)
+        if new:
+            pending.extend(new)
+            nudged = False
+            print("   상대 > " + " / ".join(t[:90] for t in new), flush=True)
+        use_nudge = False
+        if not pending:
+            if now - last_activity > 7 and not nudged:
+                nudged, use_nudge = True, True
+                last_activity = now
+                print("   (상대 침묵 — 한 번만 재촉)", flush=True)
+            else:
+                time.sleep(0.5)
+                continue
+        msgs = trim_history(hist)
+        if pending:
+            msgs = msgs + [{"role": "user", "content": "상대: " + t} for t in pending]
+        if use_nudge:
+            msgs = msgs + [{"role": "user", "content":
+                            "상대가 아직 말이 없습니다. 지금까지 대화를 보고 다음에 할 말을 한 문장으로 정하세요. "
+                            "이미 한 말은 반복하지 마세요. 다 끝났으면 [END] 를 붙인 마무리 인사를 하세요."}]
         try:
-            raw = qwen(hist, model=model)
+            raw = qwen(msgs, model=model)
         except Exception as e:
             print("   LLM 오류:", e, flush=True)
             time.sleep(3)
             continue
+        # 응답에 성공했을 때만 대화 기록에 커밋한다(실패 시 pending 유지 → 다음 루프에서 재시도)
+        for t in pending:
+            hist.append({"role": "user", "content": "상대: " + t})
+        pending = []
+        last_activity = time.time()
         done = "[END]" in raw
         reply = raw.replace("[END]", "").strip()
         if not reply:
             continue
         if reply in recent_replies:               # 방금과 똑같은 문장이면 다르게 다시 쓰게 한다
             try:
-                raw = qwen(hist + [{"role": "user", "content":
+                raw = qwen(msgs + [{"role": "user", "content":
                                     "지시: 방금 한 말을 그대로 반복했다. 다른 표현으로 한 문장만 다시."}],
                            model=model)
-                reply = raw.replace("[END]", "").strip() or reply
+                alt = raw.replace("[END]", "").strip()
+                if alt:
+                    reply = alt
                 done = "[END]" in raw or done
             except Exception:
                 pass
         recent_replies.append(reply)
         recent_replies = recent_replies[-3:]
-        ok, how = send(reply)
+        _ok, how = send(reply)
         hist.append({"role": "assistant", "content": reply})
         turns += 1
+        last_activity = time.time()
         print(f"   AI > {reply[:90]}  ({how})", flush=True)
         if done:
             print("[완료] 목표 달성", flush=True)
@@ -621,22 +721,33 @@ def converse(goal="", model=None, max_turns=10, mode="outgoing"):
     return hist
 
 
-def write_inbox(hist, mode="incoming"):
-    """통화 요약을 ~/.aicall/inbox/ 에 남긴다."""
+def write_inbox(hist, mode="incoming", goal=""):
+    """통화 요약을 ~/.aicall/inbox/ 에 남긴다(수신·발신 모두)."""
     import datetime
-    os.makedirs(os.path.join(HOME, ".aicall", "inbox"), exist_ok=True)
+    box = os.path.join(HOME, ".aicall", "inbox")
+    os.makedirs(box, exist_ok=True)
     lines = [h["content"] for h in hist if h["role"] in ("user", "assistant")]
     body = "\n".join(lines)
+    lang = opt_lang[0]
+    if lang == "ko":
+        ask = ("다음 전화 통화 기록을 한국어 3줄로 요약해라. 누가/용건/요청사항·기한 순서로. "
+               "기록에 없는 내용은 쓰지 마라.\n\n")
+    else:
+        ask = ("Summarize this phone call transcript in 3 short lines, written in the language with code '%s'. "
+               "Order: who / purpose / requests and deadlines. "
+               "Never add anything that is not in the transcript.\n\n" % lang)
     try:
-        summary = qwen([{"role": "user", "content":
-                         "다음 전화 통화 기록을 한국어 3줄로 요약해라. 누가/용건/요청사항·기한 순서로. "
-                         "기록에 없는 내용은 쓰지 마라.\n\n" + body}], max_tokens=200)
+        summary = qwen([{"role": "user", "content": ask + body}], max_tokens=200)
     except Exception as e:
         summary = f"(요약 실패: {e})"
     ts = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-    path = os.path.join(HOME, ".aicall", "inbox", ts + ".md")
+    kind = "in" if mode == "incoming" else "out"
+    path = os.path.join(box, f"{ts}-{kind}.md")
+    head = f"# {mode} {ts}"
+    if goal:
+        head += "\n\n목표: " + goal
     with open(path, "w") as f:
-        f.write(f"# {mode} {ts}\n\n## 요약\n{summary}\n\n## 기록\n{body}\n")
+        f.write(f"{head}\n\n## 요약\n{summary}\n\n## 기록\n{body}\n")
     print("[받은편지] " + path, flush=True)
     return path
 
@@ -656,8 +767,15 @@ def incoming_watch(opt):
                 print("[watch] 텍스트 통화 감지 → 응대 시작", flush=True)
                 hist = converse("", opt["model"], opt["max_turns"], mode="incoming")
                 write_inbox(hist, "incoming")
+                if not opt.get("keep"):
+                    end_call()                    # [END]·턴 한도로 끝나도 통화를 끊는다
+                    for _ in range(15):
+                        if call_state() == 0:
+                            break
+                        time.sleep(1)
+                rang = False                      # 같은 통화로 다시 들어가지 않는다
+                time.sleep(2)
                 print("[watch] 종료. 다시 대기", flush=True)
-                time.sleep(3)
             else:
                 time.sleep(2)
         except KeyboardInterrupt:
@@ -671,34 +789,61 @@ def main():
     args = sys.argv[1:]
     opt = {"max_turns": 10, "model": None, "probe": False, "dump": False,
            "keep": False, "doctor": False, "fix": False, "incoming": False,
-           "tone": "auto"}
+           "tone": "auto", "lang": None, "version": False}
     rest = []
     i = 0
     while i < len(args):
         a = args[i]
         if a == "--incoming":
             opt["incoming"] = True
-        elif a == "--tone":
+        elif a == "--version":
+            opt["version"] = True
+        elif a in ("--tone", "--max-turns", "--model", "--lang"):
+            if i + 1 >= len(args):
+                print(a + " 값이 필요합니다.")
+                return 2
+            v = args[i + 1]
             i += 1
-            opt["tone"] = args[i]
-            opt_tone[0] = opt["tone"]
-        elif a in ("--probe", "--dump", "--keep", "--doctor", "--no-enhance"):
-            key = {"--probe": "probe", "--dump": "dump", "--keep": "keep",
-                   "--doctor": "doctor"}.get(a)
-            if key:
-                opt[key] = True
+            if a == "--tone":
+                opt["tone"] = v
+            elif a == "--max-turns":
+                try:
+                    opt["max_turns"] = max(1, int(v))
+                except ValueError:
+                    print("--max-turns 는 숫자여야 합니다: " + v)
+                    return 2
+            elif a == "--model":
+                opt["model"] = v
+            else:
+                if v not in LANGS:
+                    print("--lang 은 " + "|".join(LANGS) + " 중 하나여야 합니다")
+                    return 2
+                opt["lang"] = v
+        elif a == "--probe":
+            opt["probe"] = True
+        elif a == "--dump":
+            opt["dump"] = True
+        elif a == "--keep":
+            opt["keep"] = True
+        elif a == "--doctor":
+            opt["doctor"] = True
         elif a == "--fix-dialer":
             opt["fix"] = True
-        elif a == "--max-turns":
-            i += 1
-            opt["max_turns"] = int(args[i])
-        elif a == "--model":
-            i += 1
-            opt["model"] = args[i]
+        elif a.startswith("-"):
+            print("알 수 없는 옵션: " + a + "\n")
+            print(__doc__)
+            return 2
         else:
             rest.append(a)
         i += 1
 
+    if opt["version"]:
+        print("aicall " + VERSION)
+        return 0
+    opt_tone[0] = opt["tone"]
+    opt_lang[0] = opt["lang"] or CFG.get("lang") or DEFAULT_LANG
+    if opt_lang[0] not in LANGS:
+        opt_lang[0] = DEFAULT_LANG
     if opt["fix"]:
         return fix_dialer()
     if opt["doctor"]:
@@ -709,19 +854,25 @@ def main():
                 print(f"{label(n)[:80]:80s} @{n['x']},{n['y']} {n['rid'].split('/')[-1]}")
         print("#", save_dump("dump"))
         return 0
-    opt_tone[0] = opt.get("tone", "auto")
     if opt["incoming"]:
+        if not CFG["api_key"]:
+            print("API 키가 없습니다: aicall --doctor 또는 " + CONF_PATH)
+            return 4
         if "uid=2000" not in rish("id"):
             print("Shizuku 셸이 없습니다 — aicall --doctor")
             return 5
         return incoming_watch(opt)
-
     if not rest:
-        sys.exit(__doc__)
-
-    goal, num = ("", rest[0]) if len(rest) == 1 else (rest[0], rest[1])
-
-    if not CFG["api_key"]:
+        print(__doc__)
+        return 2
+    if len(rest) == 1:
+        if not opt["probe"]:
+            print("지시문과 전화번호가 모두 필요합니다.\n  aicall \"지시문\" 01012345678")
+            return 2
+        goal, num = "", rest[0]
+    else:
+        goal, num = " ".join(rest[:-1]), rest[-1]
+    if not opt["probe"] and not CFG["api_key"]:
         print("API 키가 없습니다: aicall --doctor 또는 " + CONF_PATH)
         return 4
     ok = rish("id")
@@ -745,8 +896,8 @@ def main():
     print("   전환 ok")
     if opt["probe"]:
         time.sleep(8)
-        for (side, y), t in sorted(bubbles().items(), key=lambda kv: kv[0][1]):
-            print(f"   {'상대' if side == 'them' else '나'}: {t[:90]}")
+        for b in bubble_list():
+            print(f"   {'상대' if b['side'] == 'them' else '나'}: {b['text'][:90]}")
         print("#", save_dump("probe"))
         if not opt["keep"]:
             end_call()
@@ -755,6 +906,8 @@ def main():
     hist = converse(goal, opt["model"], opt["max_turns"], mode="outgoing")
     if not opt["keep"] and call_state() != 0:
         end_call()
+    if any(h["role"] == "user" for h in hist[1:]):
+        write_inbox(hist, "outgoing", goal)
     print("# 덤프:", save_dump("final"))
     return 0
 
