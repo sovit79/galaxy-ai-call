@@ -6,7 +6,7 @@
 
 Type an instruction, give a number, and your Galaxy dials it. When the call connects, the phone
 switches itself into Samsung **Text Call** (Bixby Text Call): the other side hears a voice, what they
-say appears on screen as text, and an LLM answers turn by turn. No root, no VoIP, no Twilio — your
+say appears on screen as text, and an LLM answers turn by turn speaks voice out. No root, no VoIP, no Twilio — your
 own SIM and your own number.
 
 ![license](https://img.shields.io/badge/license-MIT-35e08a)
