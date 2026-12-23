@@ -20,6 +20,8 @@ own SIM and your own number.
 
 [한국어](README.ko.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md)
 
+**Landing page:** [features, install steps, and pricing comparison](https://sovit79.github.io/galaxy-ai-call/?utm_source=github&utm_medium=organic&utm_campaign=galaxy-ai-call&utm_content=readme_galaxy_v1) in one page.
+
 ## Features
 
 - **Prompt → real call**: one line of instruction, one number; the phone dials your own SIM.

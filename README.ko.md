@@ -18,6 +18,8 @@ VoIP, Twilio 없이 내 SIM과 내 번호 그대로.
 
 [English](README.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md)
 
+**랜딩 페이지:** [기능·설치 방법·가격 비교](https://sovit79.github.io/galaxy-ai-call/?utm_source=github&utm_medium=organic&utm_campaign=galaxy-ai-call&utm_content=readme_galaxy_v1)를 한 페이지에서 볼 수 있습니다.
+
 ## 기능
 
 - **지시문 → 실제 통화**: 한 줄 지시와 번호만 넣으면 내 SIM으로 직접 겁니다.
