@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Galaxy AI Call 설치 안내 — 내 갤럭시로 전화가 AI가 되려면 이것만 준비하세요</title>
+<meta name="description" content="삼성 갤럭시 텍스트콜(One UI 5.1+) + 무료 Termux(+Shizuku) + 본인 OpenAI 호환 LLM 키. 앱 값 0원, 통화·AI 사용료만 본인 부담. 루트·VoIP·월 구독 없음.">
+<meta name="robots" content="index,follow">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Galaxy AI Call 설치 안내 — 준비물 4가지, ₩0">
+<meta property="og:description" content="갤럭시(One UI 5.1+ 텍스트콜) · Termux · 본인 LLM 키. 앱 0원, 월 구독 없음.">
+<meta property="og:url" content="https://sovit79.github.io/galaxy-ai-call/">
+<meta property="og:image" content="https://sovit79.github.io/galaxy-ai-call/og-galaxy.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<style>
+  :root{
+    --bg:#05060d; --panel:#0d1020; --panel2:#131830; --line:#232a48;
+    --txt:#e9ecf8; --sub:#9aa3c7; --acc:#7c8cff; --acc2:#37d6a4;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);
+    font-family:-apple-system,"Segoe UI","Malgun Gothic","Noto Sans KR",sans-serif;
+    line-height:1.65}
+  .wrap{max-width:760px;margin:0 auto;padding:0 20px}
+  header{position:sticky;top:0;background:rgba(5,6,13,.9);backdrop-filter:blur(8px);
+    border-bottom:1px solid var(--line)}
+  .brand{display:flex;justify-content:space-between;align-items:center;
+    padding:14px 0;font-weight:700}
+  .brand .dot{color:var(--acc);margin-right:8px}
+  .navlinks a{color:var(--sub);text-decoration:none;font-size:14px;margin-left:16px}
+  .navlinks a:hover{color:var(--txt)}
+  section{padding:44px 0 8px}
+  .badge{display:inline-block;border:1px solid var(--line);background:var(--panel2);
+    color:var(--acc2);border-radius:999px;padding:6px 14px;font-size:13px;font-weight:600}
+  h1{font-size:34px;line-height:1.25;margin:18px 0 12px}
+  h2{font-size:25px;margin:0 0 8px}
+  .grad{background:linear-gradient(90deg,var(--acc),var(--acc2));
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  .lead{color:var(--sub);font-size:17px;margin:0 0 20px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+    padding:22px;margin:16px 0}
+  dl.req{margin:0}
+  dl.req dt{font-weight:700;color:var(--acc);margin-top:16px}
+  dl.req dt:first-child{margin-top:0}
+  dl.req dd{margin:4px 0 0;color:var(--txt)}
+  .note{color:var(--sub);font-size:14px}
+  .kbd{background:var(--panel2);border:1px solid var(--line);border-radius:6px;
+    padding:1px 7px;font-size:13px;color:var(--acc2)}
+  .cmd{display:flex;gap:8px;background:#070a18;border:1px solid var(--line);
+    border-radius:12px;padding:12px 14px;overflow:hidden}
+  .cmd code{flex:1;overflow-x:auto;white-space:nowrap;font-size:13.5px;color:#c8d0f2}
+  .cmd button{background:var(--panel2);color:var(--txt);border:1px solid var(--line);
+    border-radius:8px;padding:6px 14px;cursor:pointer;font-size:13px}
+  .cta{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
+  .btn{display:inline-block;text-decoration:none;font-weight:700;border-radius:10px;
+    padding:12px 20px;border:1px solid var(--line)}
+  .btn.primary{background:linear-gradient(90deg,var(--acc),#5b6ee8);color:#fff;border:none}
+  .btn.ghost{color:var(--txt);background:var(--panel)}
+  ol.steps{margin:8px 0;padding-left:22px}
+  ol.steps li{margin:8px 0}
+  .check{list-style:none;padding:0;margin:8px 0}
+  .check li{padding:8px 0;border-bottom:1px dashed var(--line)}
+  .check li:last-child{border-bottom:none}
+  .ok{color:var(--acc2);font-weight:700}
+  footer{padding:32px 0 48px;color:var(--sub);font-size:13px;text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="brand"><span><span class="dot">●</span>Galaxy AI Call</span>
+      <nav class="navlinks">
+        <a href="#req">필요한 것</a>
+        <a href="#install">설치</a>
+        <a href="https://sovit79.github.io/galaxy-ai-call/">랜딩 페이지</a>
+        <a href="https://github.com/sovit79/galaxy-ai-call?utm_source=install-guide&amp;utm_medium=organic&amp;utm_campaign=galaxy-ai-call&amp;utm_content=nav_v1" target="_blank" rel="noopener">GitHub ↗</a>
+      </nav>
+    </div>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <span class="badge">무료 오픈소스 · MIT · 루트 불필요 · 구독 0원</span>
+    <h1>전화가 걸려오면,<br><span class="grad">AI가 대신 받는다</span> — 내 갤럭시로</h1>
+    <p class="lead">삼성 <b>텍스트콜(Bixby Text Call)</b>에 내 LLM 키를 연결합니다. 프롬프트 한 줄과 번호만 넣으면, 내 SIM·내 번호로 전화를 걸고 상대의 말을 글로 읽으며 AI가 대답합니다. VoIP도, Twilio도, 월 구독도 없습니다.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/sovit79/galaxy-ai-call?utm_source=install-guide&amp;utm_medium=organic&amp;utm_campaign=galaxy-ai-call&amp;utm_content=hero_oneliner_v1" target="_blank" rel="noopener">Termux에서 설치하기 ↗</a>
+      <a class="btn ghost" href="https://sovit79.github.io/galaxy-ai-call/">가격 비교 보기</a>
+    </div>
+    <div class="cmd">
+      <code id="installCmd">curl -fsSL https://raw.githubusercontent.com/sovit79/galaxy-ai-call/main/install.sh | bash</code>
+      <button type="button" id="copyBtn">복사</button>
+    </div>
+    <p class="note">Termux에서 설치하기 — 삼성 갤럭시 텍스트콜(One UI 5.1+)·무료 Termux 앱·본인 LLM 키가 필요합니다</p>
+  </div>
+</section>
+
+<section id="req">
+  <div class="wrap">
+    <h2>필요한 것 — 4가지 체크</h2>
+    <p class="lead">아래 네 가지가 갖춰지면 바로 설치할 수 있습니다. 하나라도 없으면 해당 항목부터 준비하세요.</p>
+    <div class="card">
+      <dl class="req">
+        <dt>기기 — 삼성 갤럭시 + 텍스트콜 (One UI 5.1+)</dt>
+        <dd>삼성 갤럭시에서 텍스트콜을 지원해야 합니다(One UI 5.1+, 한국어 기기는 4.1.1 이상). 설정 → 통화 → 텍스트 통화가 <b>사용 중</b>이어야 합니다.</dd>
+        <dt>환경 — 무료 Termux (+ Shizuku)</dt>
+        <dd>Termux 앱이 필요합니다. 설치 스크립트가 uiautomator2 서버·ADBKeyboard APK 설치를 도와줍니다. Shizuku가 있으면 더 안정적입니다.</dd>
+        <dt>LLM — 본인 OpenAI 호환 API 키 1개</dt>
+        <dd>모델·Base URL·API 키는 앱에서 언제든 바꿀 수 있고, 연결 테스트도 앱에서 바로 합니다. OpenAI 호환 API면 무엇이든 됩니다.</dd>
+        <dt>비용 — 앱 값 ₩0 + 본인 사용료</dt>
+        <dd>앱 가격은 0원입니다(오픈소스 MIT, 월 구독 없음). 통화료는 내 요금제, AI 사용료는 내 API 키 사용량만큼만 본인 계정에 청구됩니다.</dd>
+      </dl>
+    </div>
+    <ul class="check">
+      <li><span class="ok">✓</span> 갤럭시에서 설정 → 통화 → 텍스트 통화가 켜져 있다</li>
+      <li><span class="ok">✓</span> Termux 앱이 설치돼 있다 (무료)</li>
+      <li><span class="ok">✓</span> 내 LLM API 키가 준비돼 있다</li>
+      <li><span class="ok">✓</span> 앱 0원, 월 구독 없음 — 내는 돈은 내 통화·AI 사용료뿐</li>
+    </ul>
+    <p class="note">※ 모든 안드로이드에서 동작하는 앱이 아닙니다. 삼성 텍스트콜이 있는 갤럭시 기기 전용입니다.</p>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <h2>설치 — 3단계</h2>
+    <div class="card">
+      <ol class="steps">
+        <li><b>Termux에서 설치 한 줄 실행</b><br>
+          <span class="kbd">curl -fsSL https://raw.githubusercontent.com/sovit79/galaxy-ai-call/main/install.sh | bash</span></li>
+        <li><b>PWA를 홈 화면에 추가</b><br>
+          설치 후 Chrome에서 <span class="kbd">http://127.0.0.1:8765</span>를 열고 “홈 화면에 추가”를 누르면 끝.</li>
+        <li><b>프롬프트 + 번호 입력</b><br>
+          “내일 오전 10시 치과 예약 확인해줘”처럼 한 줄로 지시하고 번호를 넣습니다. 톤(반말/존댓말/자동)도 고릅니다.</li>
+      </ol>
+    </div>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/sovit79/galaxy-ai-call?utm_source=install-guide&amp;utm_medium=organic&amp;utm_campaign=galaxy-ai-call&amp;utm_content=install_cta_v1" target="_blank" rel="noopener">GitHub에서 받기 ↗</a>
+      <a class="btn ghost" href="https://sovit79.github.io/galaxy-ai-call/#faq">자주 묻는 질문</a>
+    </div>
+    <p class="note">상대방은 삼성 텍스트콜의 음성(자동 안내 음성)을 듣습니다. 통화가 끝나면 전사와 요약이 내 폰에 저장됩니다.</p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">Galaxy AI Call — 무료 오픈소스(MIT). 앱 값 0원, 통화·AI 사용료는 본인 부담.<br>모든 안드로이드에서 동작하지 않습니다 — 삼성 텍스트콜이 있는 갤럭시 기기 전용입니다.</div>
+</footer>
+
+<script>
+  var copyBtn = document.getElementById("copyBtn");
+  var installCmd = document.getElementById("installCmd");
+  if (copyBtn && installCmd) {
+    copyBtn.addEventListener("click", function () {
+      var done = function () { copyBtn.textContent = "복사됨 ✓"; setTimeout(function(){ copyBtn.textContent = "복사"; }, 1600); };
+      var text = installCmd.textContent.trim();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, done);
+      } else {
+        var ta = document.createElement("textarea");
+        ta.value = text; document.body.appendChild(ta); ta.select();
+        try { document.execCommand("copy"); } catch (e) {}
+        document.body.removeChild(ta); done();
+      }
+    });
+  }
+</script>
+</body>
+</html>
